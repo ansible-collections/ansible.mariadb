@@ -46,7 +46,6 @@ class ModuleStub(object):
         raise RuntimeError(kwargs['msg'])
 
 
-
 @pytest.mark.parametrize('value', ['', 'invalid'])
 def test_normalize_log_output_rejects_empty_and_invalid_values(value):
     slow_log = MySQLSlowLog(ModuleStub(), FakeCursor({}), 'mysql')

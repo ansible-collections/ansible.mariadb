@@ -123,7 +123,6 @@ def test_normalize_int_value_returns_expected_int(value, expected):
     assert normalize_int_value(value) == expected
 
 
-
 def test_configure_uses_mariadb_simple_password_check_mapping():
     cursor = FakeCursor({
         'simple_password_check_minimal_length': '12',
