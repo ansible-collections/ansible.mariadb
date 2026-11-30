@@ -133,12 +133,16 @@ from ansible.module_utils.basic import AnsibleModule
 
 from ansible.module_utils.common.text.converters import (
     to_native,
+)
 
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect,
     driver,
     driver_fail_msg,
+)
+from ansible_collections.ansible.mariadb.plugins.module_utils.database import (
+    quote_identifier,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.variable import (
     convert_bool,
@@ -188,9 +192,12 @@ def configure_slow_log(module, cursor, desired_settings, flush=False, check_mode
         return {'changed': changed, 'queries': queries, 'settings': effective_settings}
 
     for variable_name, value in planned_changes:
-        result = set_variable(cursor, variable_name, value, queries)
-        if result is not True:
-            module.fail_json(msg=result, changed=False)
+        try:
+            set_variable(cursor, variable_name, value)
+            cursor.fetchall()
+            queries.append(format_set_query(variable_name, value))
+        except Exception as e:
+            module.fail_json(msg=to_native(e), changed=False)
 
     if flush:
         try:
@@ -202,13 +209,6 @@ def configure_slow_log(module, cursor, desired_settings, flush=False, check_mode
 
     return {'changed': changed, 'queries': queries, 'settings': effective_settings}
 
-        for _setting_name, variable_name, value in planned_changes:
-            try:
-                set_variable(self.cursor, variable_name, value)
-                self.cursor.fetchall()
-                queries.append(self.format_set_query(variable_name, value))
-            except Exception as e:
-                self.module.fail_json(msg=to_native(e), changed=False)
 
 def read_setting(module, cursor, setting_name):
     for variable_name in VARIABLE_CANDIDATES[setting_name]:
@@ -234,12 +234,12 @@ def get_current_settings(module, cursor):
     return settings, variable_names
 
 
-    def normalize_value(self, setting_name, value):
-        if setting_name in ('enabled', 'log_queries_not_using_indexes'):
-            return convert_bool(value)
-        if setting_name == 'log_output':
-            return self.normalize_log_output(value)
-        return typedvalue(value)
+def normalize_value(module, setting_name, value):
+    if setting_name in ('enabled', 'log_queries_not_using_indexes'):
+        return convert_bool(value)
+    if setting_name == 'log_output':
+        return normalize_log_output(module, value)
+    return typedvalue(value)
 
 
 def normalize_log_output(module, value):

@@ -6,7 +6,11 @@ __metaclass__ = type
 
 import pytest
 
-from ansible_collections.ansible.mariadb.plugins.modules.mariadb_slow_log import MySQLSlowLog
+from ansible_collections.ansible.mariadb.plugins.modules.mariadb_slow_log import (
+    configure_slow_log,
+    normalize_log_output,
+    read_setting,
+)
 
 
 class FakeCursor(object):
