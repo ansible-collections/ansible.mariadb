@@ -1,2 +1,4 @@
 removed_features:
-  - mariadb_variables - removed the MySQL-only ``mode`` parameter and its ``persist`` and ``persist_only`` functionality, including ``mysqld-auto.cnf`` handling. Use MariaDB option files to persist global variables.
+  - mariadb_variables - removed the MySQL-only ``persist`` and ``persist_only`` functionality, including ``mysqld-auto.cnf`` handling. Use a custom role to manage server settings to persist changes.
+deprecated_features:
+  - mariadb_variables - the ``mode`` parameter is ignored and deprecated; it will be removed in collection version 8.0.0.

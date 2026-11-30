@@ -71,6 +71,27 @@
         var_value: "{{ set_value }}"
 
     # ============================================================
+    # Verify the deprecated mode parameter is accepted as a no-op
+    #
+    - name: run MariaDB variable with deprecated mode
+      mariadb_variables:
+        <<: *mariadb_params
+        variable: '{{ set_name }}'
+        value: '{{ set_value }}'
+        mode: persist
+      register: result
+
+    - name: assert deprecated mode warning
+      assert:
+        that:
+        - result is not changed
+        - result.warnings == [expected_warning]
+      vars:
+        expected_warning: >-
+          The 'mode' parameter is deprecated and has no effect; variables are always set globally.
+          It will be removed in collection version 8.0.0.
+
+    # ============================================================
     # Verify mariadb_variable successfully updates a variable using single quotes
     #
     - set_fact:

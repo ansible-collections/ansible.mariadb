@@ -28,6 +28,13 @@ options:
     - If set, then sets variable value to this.
     - With boolean values, use C(0)|C(1) or quoted C("ON")|C("OFF").
     type: str
+  mode:
+    description:
+    - This parameter is deprecated and will be removed in collection version 8.0.0.
+    - This parameter is ignored. Variables are always set globally.
+      Use a custom role to manage server settings to persist changes.
+    type: str
+    choices: ['global', 'persist', 'persist_only']
 
 attributes:
   check_mode:
@@ -101,6 +108,7 @@ def main():
     argument_spec.update(
         variable=dict(type='str', required=True),
         value=dict(type='str'),
+        mode=dict(type='str', choices=['global', 'persist', 'persist_only']),
     )
 
     module = AnsibleModule(
@@ -118,6 +126,10 @@ def main():
 
     var = module.params["variable"]
     value = module.params["value"]
+
+    if module.params["mode"] is not None:
+        module.warn("The 'mode' parameter is deprecated and has no effect; variables are always set globally. "
+                    "It will be removed in collection version 8.0.0.")
 
     if var is None:
         module.fail_json(msg="Cannot run without variable to operate with")
