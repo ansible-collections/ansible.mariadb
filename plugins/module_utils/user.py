@@ -181,13 +181,6 @@ def get_existing_authentication(cursor, user, host=None):
     If hostname is provided, return only the information about this particular
     account.
     """
-    cursor.execute("SELECT VERSION()")
-    srv_type = cursor.fetchone()
-    # mariadb_info use a DictCursor so we must convert back to a list
-    # otherwise we get KeyError 0
-    if isinstance(srv_type, dict):
-        srv_type = list(srv_type.values())
-
     # before MariaDB 10.2.19 and 10.3.11, "password" and "authentication_string" can differ
     # when using mysql_native_password
     if host:
@@ -1062,8 +1055,6 @@ def limit_resources(module, cursor, user, host, resource_limits, check_mode):
     if not server_supports_alter_user(cursor):
         module.fail_json(msg="The server version does not match the requirements "
                              "for resource_limits parameter. See module's documentation.")
-
-    cursor.execute("SELECT VERSION()")
 
     current_limits = get_resource_limits(cursor, user, host)
 
