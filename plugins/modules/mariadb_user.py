@@ -6,6 +6,7 @@
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
 from __future__ import absolute_import, division, print_function
+
 __metaclass__ = type
 
 DOCUMENTATION = r'''
@@ -432,18 +433,21 @@ EXAMPLES = r'''
 RETURN = '''#'''
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.ansible.mariadb.plugins.module_utils.database import SQLParseError
+from ansible.module_utils.common.text.converters import to_native
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
+    common_argument_spec,
     connect,
     driver,
     driver_fail_msg,
-    common_argument_spec,
     set_session_vars,
 )
+from ansible_collections.ansible.mariadb.plugins.module_utils.database import (
+    SQLParseError,
+)
 from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
+    InvalidPrivsError,
     convert_priv_dict_to_str,
     get_mode,
-    InvalidPrivsError,
     limit_resources,
     privileges_unpack,
     sanitize_requires,
@@ -452,8 +456,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
     user_exists,
     user_mod,
 )
-from ansible.module_utils.common.text.converters import to_native
-
 
 # ===========================================
 # Module execution.
@@ -463,31 +465,31 @@ from ansible.module_utils.common.text.converters import to_native
 def main():
     argument_spec = common_argument_spec()
     argument_spec.update(
-        name=dict(type='str', required=True),
-        password=dict(type='str', no_log=True),
-        encrypted=dict(type='bool', default=False),
-        host=dict(type='str', default='localhost'),
-        host_all=dict(type="bool", default=False),
-        state=dict(type='str', default='present', choices=['absent', 'present']),
-        priv=dict(type='raw'),
-        tls_requires=dict(type='dict'),
-        append_privs=dict(type='bool', default=False),
-        subtract_privs=dict(type='bool', default=False),
-        attributes=dict(type='dict'),
-        check_implicit_admin=dict(type='bool', default=False),
-        update_password=dict(type='str', default='always', choices=['always', 'on_create', 'on_new_username'], no_log=False),
-        sql_log_bin=dict(type='bool', default=True),
-        plugin=dict(default=None, type='str'),
-        plugin_hash_string=dict(default=None, type='str'),
-        plugin_auth_string=dict(default=None, type='str'),
-        salt=dict(default=None, type='str'),
-        resource_limits=dict(type='dict'),
-        force_context=dict(type='bool', default=False),
-        session_vars=dict(type='dict'),
-        column_case_sensitive=dict(type='bool', default=True),
-        password_expire=dict(type='str', choices=['now', 'never', 'default', 'interval'], no_log=True),
-        password_expire_interval=dict(type='int', required_if=[('password_expire', 'interval', True)], no_log=True),
-        locked=dict(type='bool'),
+        name={'type': 'str', 'required': True},
+        password={'type': 'str', 'no_log': True},
+        encrypted={'type': 'bool', 'default': False},
+        host={'type': 'str', 'default': 'localhost'},
+        host_all={'type': 'bool', 'default': False},
+        state={'type': 'str', 'default': 'present', 'choices': ['absent', 'present']},
+        priv={'type': 'raw'},
+        tls_requires={'type': 'dict'},
+        append_privs={'type': 'bool', 'default': False},
+        subtract_privs={'type': 'bool', 'default': False},
+        attributes={'type': 'dict'},
+        check_implicit_admin={'type': 'bool', 'default': False},
+        update_password={'type': 'str', 'default': 'always', 'choices': ['always', 'on_create', 'on_new_username'], 'no_log': False},
+        sql_log_bin={'type': 'bool', 'default': True},
+        plugin={'default': None, 'type': 'str'},
+        plugin_hash_string={'default': None, 'type': 'str'},
+        plugin_auth_string={'default': None, 'type': 'str'},
+        salt={'default': None, 'type': 'str'},
+        resource_limits={'type': 'dict'},
+        force_context={'type': 'bool', 'default': False},
+        session_vars={'type': 'dict'},
+        column_case_sensitive={'type': 'bool', 'default': True},
+        password_expire={'type': 'str', 'choices': ['now', 'never', 'default', 'interval'], 'no_log': True},
+        password_expire_interval={'type': 'int', 'required_if': [('password_expire', 'interval', True)], 'no_log': True},
+        locked={'type': 'bool'},
     )
     module = AnsibleModule(
         argument_spec=argument_spec,
@@ -531,16 +533,16 @@ def main():
     locked = module.params['locked']
 
     if priv and not isinstance(priv, (str, dict)):
-        module.fail_json(msg="priv parameter must be str or dict but %s was passed" % type(priv))
+        return module.fail_json(msg=f"priv parameter must be str or dict but {type(priv)} was passed")
 
     if priv and isinstance(priv, dict):
         priv = convert_priv_dict_to_str(priv)
 
     if driver is None:
-        module.fail_json(msg=driver_fail_msg)
+        return module.fail_json(msg=driver_fail_msg)
 
     if password_expire_interval and password_expire_interval < 1:
-        module.fail_json(msg="password_expire_interval value \
+        return module.fail_json(msg="password_expire_interval value \
                              should be positive number")
 
     if salt:
@@ -564,8 +566,12 @@ def main():
             cursor, db_conn = connect(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
                                       connect_timeout=connect_timeout, check_hostname=check_hostname, autocommit=True)
     except Exception as e:
-        module.fail_json(msg="unable to connect to database, check login_user and login_password are correct or %s has the credentials. "
-                             "Exception message: %s" % (config_file, to_native(e)))
+        fail_msg = (
+            "unable to connect to database, check login_user and "
+            f"login_password are correct or {config_file} has the credentials. "
+            f"Exception message: {to_native(e)}"
+        )
+        return module.fail_json(msg=fail_msg)
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")
@@ -577,9 +583,11 @@ def main():
         try:
             mode = get_mode(cursor)
         except Exception as e:
-            module.fail_json(msg=to_native(e))
+            return module.fail_json(msg=to_native(e))
 
         priv = privileges_unpack(priv, mode, column_case_sensitive, ensure_usage=not subtract_privs)
+    changed = False
+    msg = ""
     password_changed = False
     final_attributes = None
     if state == "present":
@@ -604,10 +612,10 @@ def main():
                 final_attributes = result['attributes']
 
             except (SQLParseError, InvalidPrivsError, driver.Error) as e:
-                module.fail_json(msg=to_native(e))
+                return module.fail_json(msg=to_native(e))
         else:
             if host_all:
-                module.fail_json(msg="host_all parameter cannot be used when adding a user")
+                return module.fail_json(msg="host_all parameter cannot be used when adding a user")
             try:
                 if subtract_privs:
                     priv = None  # avoid granting unwanted privileges
@@ -623,7 +631,7 @@ def main():
                     msg = "User added"
 
             except (SQLParseError, InvalidPrivsError, driver.Error) as e:
-                module.fail_json(msg=to_native(e))
+                return module.fail_json(msg=to_native(e))
 
         if resource_limits:
             changed = limit_resources(module, cursor, user, host, resource_limits, module.check_mode) or changed
@@ -635,7 +643,7 @@ def main():
         else:
             changed = False
             msg = "User doesn't exist"
-    module.exit_json(changed=changed, user=user, msg=msg, password_changed=password_changed, attributes=final_attributes)
+    return module.exit_json(changed=changed, user=user, msg=msg, password_changed=password_changed, attributes=final_attributes)
 
 
 if __name__ == '__main__':
