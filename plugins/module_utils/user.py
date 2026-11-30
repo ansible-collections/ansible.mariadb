@@ -389,7 +389,7 @@ def _privileges_mod(cursor, user, host, new_priv, append_privs, subtract_privs,
             grant_privs.append('USAGE')
 
         if len(grant_privs) + len(revoke_privs) > 0:
-            msg = f"Privileges updated: granted {grant_privs}, revoked {revoke_privs}")
+            msg = f"Privileges updated: granted {grant_privs}, revoked {revoke_privs}"
             if not check_mode:
                 if len(revoke_privs) > 0:
                     privileges_revoke(cursor, user, host, db_table, revoke_privs, grant_option, role)
@@ -617,7 +617,7 @@ def privileges_get(cursor, user, host, role=False):
             if res:
                 continue
 
-            raise InvalidPrivsError(f'unable to parse the MySQL grant string: grant[0]}')
+            raise InvalidPrivsError(f'unable to parse the MySQL grant string: {grant[0]}')
 
         privileges = res.group(1).split(",")
         privileges = [pick(x.strip()) for x in privileges]
@@ -875,8 +875,7 @@ def privileges_grant(cursor, user, host, db_table, priv, tls_requires, role=Fals
     except (driver.ProgrammingError, driver.OperationalError, driver.InternalError) as e:
         raise InvalidPrivsError("Error granting privileges, invalid priv string: "
                                 f"{priv_string} , params: {str(params)}, query: {query} ,"
-                                f" exception: {str(e)}."
-        )
+                                f" exception: {str(e)}.")
 
 
 def convert_priv_dict_to_str(priv):
