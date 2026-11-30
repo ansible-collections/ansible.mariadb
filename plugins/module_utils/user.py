@@ -12,7 +12,6 @@ __metaclass__ = type
 # Simplified BSD License (see simplified_bsd.txt or https://opensource.org/licenses/BSD-2-Clause)
 
 import string
-import json
 import re
 
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
@@ -242,18 +241,14 @@ def _get_plugin_auth_clause(plugin, plugin_hash_string, plugin_auth_string, salt
 
 def user_add(cursor, user, host, host_all, password, encrypted,
              plugin, plugin_hash_string, plugin_auth_string, salt, new_priv,
-             attributes, tls_requires, reuse_existing_password, module,
+             tls_requires, reuse_existing_password, module,
              password_expire, password_expire_interval, locked=False):
-    # If attributes are set, perform a sanity check to ensure server supports user attributes before creating user
-    if attributes and not get_attribute_support(cursor):
-        module.fail_json(msg="user attributes were specified but the server does not support user attributes")
-
     # we cannot create users without a proper hostname
     if host_all:
-        return {'changed': False, 'password_changed': False, 'attributes': attributes}
+        return {'changed': False, 'password_changed': False}
 
     if module.check_mode:
-        return {'changed': True, 'password_changed': None, 'attributes': attributes}
+        return {'changed': True, 'password_changed': None}
 
     # Determine what user management method server uses
     old_user_mgmt = use_old_user_mgmt(cursor)
@@ -309,16 +304,10 @@ def user_add(cursor, user, host, host_all, password, encrypted,
     if tls_requires is not None:
         privileges_grant(cursor, user, host, "*.*", get_grants(cursor, user, host), tls_requires)
 
-    final_attributes = None
-
-    if attributes:
-        cursor.execute("ALTER USER %s@%s ATTRIBUTE %s", (user, host, json.dumps(attributes)))
-        final_attributes = attributes_get(cursor, user, host)
-
     if locked:
         cursor.execute("ALTER USER %s@%s ACCOUNT LOCK", (user, host))
 
-    return {'changed': True, 'password_changed': not used_existing_password, 'attributes': final_attributes}
+    return {'changed': True, 'password_changed': not used_existing_password}
 
 
 def _get_native_password_hash(cursor, password, old_user_mgmt):
@@ -419,7 +408,7 @@ def _privileges_mod(cursor, user, host, new_priv, append_privs, subtract_privs,
 
 def user_mod(cursor, user, host, host_all, password, encrypted,
              plugin, plugin_hash_string, plugin_auth_string, salt, new_priv,
-             append_privs, subtract_privs, attributes, tls_requires, module,
+             append_privs, subtract_privs, tls_requires, module,
              password_expire, password_expire_interval, locked=None):
     changed = False
     msg = "User unchanged"
@@ -512,46 +501,6 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
             if privileges_msg is not None:
                 msg = privileges_msg
 
-        # Handle attributes
-        attribute_support = get_attribute_support(cursor)
-        final_attributes = {}
-
-        if attributes:
-            if not attribute_support:
-                module.fail_json(msg="user attributes were specified but the server does not support user attributes")
-            else:
-                current_attributes = attributes_get(cursor, user, host)
-
-                if current_attributes is None:
-                    current_attributes = {}
-
-                attributes_to_change = {}
-
-                for key, value in attributes.items():
-                    if key not in current_attributes or current_attributes[key] != value:
-                        attributes_to_change[key] = value
-
-                if attributes_to_change:
-                    msg = "Attributes updated: %s" % (", ".join(["%s: %s" % (key, value) for key, value in attributes_to_change.items()]))
-
-                    # Calculate final attributes by re-running attributes_get when not in check mode, and merge dictionaries when in check mode
-                    if not module.check_mode:
-                        cursor.execute("ALTER USER %s@%s ATTRIBUTE %s", (user, host, json.dumps(attributes_to_change)))
-                        final_attributes = attributes_get(cursor, user, host)
-                    else:
-                        # Final if statements excludes items whose values are None in attributes_to_change, i.e. attributes that will be deleted
-                        final_attributes = {k: v for d in (current_attributes, attributes_to_change) for k, v in d.items() if k not in attributes_to_change or
-                                            attributes_to_change[k] is not None}
-
-                        # Convert empty dict to None per return value requirements
-                        final_attributes = final_attributes if final_attributes else None
-                    changed = True
-                else:
-                    final_attributes = current_attributes
-        else:
-            if attribute_support:
-                final_attributes = attributes_get(cursor, user, host)
-
         if locked is not None and user_is_locked(cursor, user, host) != locked:
             if not module.check_mode:
                 if locked:
@@ -588,7 +537,7 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
                 cursor.execute(*query_with_args)
             changed = True
 
-    return {'changed': changed, 'msg': msg, 'password_changed': password_changed, 'attributes': final_attributes}
+    return {'changed': changed, 'msg': msg, 'password_changed': password_changed}
 
 
 def user_delete(cursor, user, host, host_all, check_mode):
@@ -1125,41 +1074,3 @@ def is_password_expired(cursor, user, host):
         return True
     return False
 
-
-def get_attribute_support(cursor):
-    """Checks if the MariaDB server supports user attributes.
-
-    Args:
-        cursor (cursor): DB driver cursor object.
-    Returns:
-        True if attributes are supported, False if they are not.
-    """
-    try:
-        # information_schema.tables does not hold the tables within information_schema itself
-        cursor.execute("SELECT attribute FROM INFORMATION_SCHEMA.USER_ATTRIBUTES LIMIT 0")
-        cursor.fetchone()
-    except driver.Error:
-        return False
-
-    return True
-
-
-def attributes_get(cursor, user, host):
-    """Get attributes for a given user.
-
-    Args:
-        cursor (cursor): DB driver cursor object.
-        user (str): User name.
-        host (str): User host name.
-
-    Returns:
-        None if the user does not exist or the user has no attributes set, otherwise a dict of attributes set on the user
-    """
-    cursor.execute("SELECT attribute FROM INFORMATION_SCHEMA.USER_ATTRIBUTES WHERE user = %s AND host = %s", (user, host))
-
-    r = cursor.fetchone()
-    # convert JSON string stored in row into a dict - MariaDB enforces that user_attributes entires are in JSON format
-    j = json.loads(r[0]) if r and r[0] else None
-
-    # if the attributes dict is empty, return None instead
-    return j if j else None

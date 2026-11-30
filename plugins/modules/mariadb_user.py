@@ -205,6 +205,7 @@ options:
   attributes:
     description:
       - This option is not supported by MariaDB, which does not provide INFORMATION_SCHEMA.USER_ATTRIBUTES.
+      - Providing a non-empty value is ignored with a warning.
       - This option and the C(attributes) return value are deprecated and will be removed in ansible.mariadb 8.0.0.
         Use M(ansible.mysql.mysql_user) to manage MySQL user attributes instead.
     type: dict
@@ -465,7 +466,7 @@ def main():
         tls_requires={'type': 'dict'},
         append_privs={'type': 'bool', 'default': False},
         subtract_privs={'type': 'bool', 'default': False},
-        attributes={'type': 'dict'},
+        attributes={'type': 'dict', 'removed_in_version': '8.0.0', 'removed_from_collection': 'ansible.mariadb'},
         check_implicit_admin={'type': 'bool', 'default': False},
         update_password={'type': 'str', 'default': 'always', 'choices': ['always', 'on_create', 'on_new_username'], 'no_log': False},
         sql_log_bin={'type': 'bool', 'default': True},
@@ -543,6 +544,9 @@ def main():
         if plugin != 'caching_sha2_password':
             module.fail_json(msg="salt requires caching_sha2_password plugin")
 
+    if attributes:
+        module.warn("The 'attributes' option is not supported by MariaDB and is ignored.")
+
     cursor = None
     try:
         if check_implicit_admin:
@@ -579,27 +583,25 @@ def main():
     changed = False
     msg = ""
     password_changed = False
-    final_attributes = None
     if state == "present":
         if user_exists(cursor, user, host, host_all):
             try:
                 if update_password == "always":
                     result = user_mod(cursor, user, host, host_all, password, encrypted,
                                       plugin, plugin_hash_string, plugin_auth_string, salt,
-                                      priv, append_privs, subtract_privs, attributes, tls_requires, module,
+                                      priv, append_privs, subtract_privs, tls_requires, module,
                                       password_expire, password_expire_interval, locked=locked)
 
                 else:
                     result = user_mod(cursor=cursor, user=user, host=host, host_all=host_all, password=None,
                                       encrypted=encrypted, plugin=None, plugin_hash_string=None, plugin_auth_string=None,
                                       salt=None, new_priv=priv, append_privs=append_privs, subtract_privs=subtract_privs,
-                                      attributes=attributes, tls_requires=tls_requires, module=module,
+                                      tls_requires=tls_requires, module=module,
                                       password_expire=password_expire, password_expire_interval=password_expire_interval,
                                       locked=locked)
                 changed = result['changed']
                 msg = result['msg']
                 password_changed = result['password_changed']
-                final_attributes = result['attributes']
 
             except (SQLParseError, InvalidPrivsError, driver.Error) as e:
                 return module.fail_json(msg=to_native(e))
@@ -612,11 +614,10 @@ def main():
                 reuse_existing_password = update_password == 'on_new_username'
                 result = user_add(cursor, user, host, host_all, password, encrypted,
                                   plugin, plugin_hash_string, plugin_auth_string, salt,
-                                  priv, attributes, tls_requires, reuse_existing_password, module,
+                                  priv, tls_requires, reuse_existing_password, module,
                                   password_expire, password_expire_interval, locked=locked)
                 changed = result['changed']
                 password_changed = result['password_changed']
-                final_attributes = result['attributes']
                 if changed:
                     msg = "User added"
 
@@ -633,7 +634,7 @@ def main():
         else:
             changed = False
             msg = "User doesn't exist"
-    return module.exit_json(changed=changed, user=user, msg=msg, password_changed=password_changed, attributes=final_attributes)
+    return module.exit_json(changed=changed, user=user, msg=msg, password_changed=password_changed, attributes=None)
 
 
 if __name__ == '__main__':
