@@ -36,6 +36,11 @@
       assert:
         that:
           - result_module is failed
+          - >-
+            result_module.deprecations
+            | selectattr('msg', 'equalto', "Param 'attributes' is deprecated. See the module docs for more information")
+            | selectattr('version', 'equalto', '8.0.0')
+            | list | length == 1
           - not result_query.query_result[0]
 
     # Real mode
@@ -60,4 +65,9 @@
       assert:
         that:
           - result_module is failed
+          - >-
+            result_module.deprecations
+            | selectattr('msg', 'equalto', "Param 'attributes' is deprecated. See the module docs for more information")
+            | selectattr('version', 'equalto', '8.0.0')
+            | list | length == 1
           - not result_query.query_result[0]

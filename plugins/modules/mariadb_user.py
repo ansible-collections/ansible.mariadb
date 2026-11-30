@@ -13,7 +13,7 @@ DOCUMENTATION = r'''
 module: mariadb_user
 short_description: Adds or removes a user from a MariaDB database
 description:
-   - This module only supports MariaDB; all MySQL-related options will be removed in the next releases.
+   - This module only supports MariaDB.
      Use the C(ansible.mysql) collection for MySQL automation.
    - Adds or removes a user from a MariaDB database.
 options:
@@ -203,9 +203,11 @@ options:
 
   attributes:
     description:
-      - "Create, update, or delete user attributes (arbitrary 'key: value' comments) for the user."
-      - MySQL server must support the INFORMATION_SCHEMA.USER_ATTRIBUTES table. Provided since MySQL 8.0.
+      - "Create, update, or delete MySQL user attributes (arbitrary 'key: value' comments) for the user."
+      - This option is not supported by MariaDB, which does not provide INFORMATION_SCHEMA.USER_ATTRIBUTES.
       - To delete an existing attribute, set its value to null.
+      - This option and the C(attributes) return value are deprecated and will be removed in ansible.mariadb 8.0.0.
+        Use M(ansible.mysql.mysql_user) to manage MySQL user attributes instead.
     type: dict
     version_added: '3.9.0'
 
@@ -216,9 +218,6 @@ notes:
      1) change the root user's password, without providing any I(login_user)/I(login_password) details,
      2) drop a C(~/.my.cnf) file containing the new root credentials.
      Subsequent runs of the playbook will then succeed by reading the new credentials from the file."
-   - On MySQL versions before 9.7.0, the C(password) argument uses C(mysql_native_password) hashing.
-     On MySQL 9.7.0+, C(mysql_native_password) was removed and the password is applied via C(IDENTIFIED BY),
-     letting the server use C(caching_sha2_password) instead. The C(encrypted) argument is not supported on MySQL 9.7.0+.
 
 attributes:
   check_mode:
