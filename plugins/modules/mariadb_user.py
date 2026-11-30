@@ -204,16 +204,13 @@ options:
 
   attributes:
     description:
-      - "Create, update, or delete MySQL user attributes (arbitrary 'key: value' comments) for the user."
       - This option is not supported by MariaDB, which does not provide INFORMATION_SCHEMA.USER_ATTRIBUTES.
-      - To delete an existing attribute, set its value to null.
       - This option and the C(attributes) return value are deprecated and will be removed in ansible.mariadb 8.0.0.
         Use M(ansible.mysql.mysql_user) to manage MySQL user attributes instead.
     type: dict
     version_added: '3.9.0'
 
 notes:
-   - Compatible with MariaDB.
    - "MariaDB server installs with default I(login_user) of C(root) and no password.
      To secure this user as part of an idempotent playbook, you must create at least two tasks:
      1) change the root user's password, without providing any I(login_user)/I(login_password) details,
@@ -305,13 +302,6 @@ EXAMPLES = r'''
     priv:
       FUNCTION my_db.my_function: EXECUTE
     state: present
-
-- name: Modify user attributes, creating the attribute 'foo' and removing the attribute 'bar'
-  ansible.mariadb.mariadb_user:
-    name: bob
-    attributes:
-      foo: "foo"
-      bar: null
 
 - name: Modify user to require TLS connection with a valid client certificate
   ansible.mariadb.mariadb_user:
