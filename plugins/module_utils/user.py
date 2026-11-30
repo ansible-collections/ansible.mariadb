@@ -17,12 +17,12 @@ import re
 
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     driver,
+    get_server_version,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.hash import (
     mysql_sha256_password_hash,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.version import LooseVersion
-from ansible_collections.ansible.mariadb.plugins.module_utils.connect import get_server_version
 
 
 class InvalidPrivsError(Exception):
@@ -96,11 +96,7 @@ def get_mode(cursor):
     cursor.execute('SELECT @@sql_mode')
     result = cursor.fetchone()
     mode_str = result[0]
-    if 'ANSI' in mode_str:
-        mode = 'ANSI'
-    else:
-        mode = 'NOTANSI'
-    return mode
+    return 'ANSI' if 'ANSI' in mode_str else 'NOTANSI'
 
 
 def user_exists(cursor, user, host, host_all):
@@ -288,8 +284,7 @@ def user_add(cursor, user, host, host_all, password, encrypted,
         if old_user_mgmt:
             query_with_args = "CREATE USER %s@%s IDENTIFIED BY %s", (user, host, password)
         else:
-            cursor.execute("SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))", (password,))
-            encrypted_password = cursor.fetchone()[0]
+            encrypted_password = _get_native_password_hash(cursor, password, old_user_mgmt=False)
             query_with_args = "CREATE USER %s@%s IDENTIFIED WITH mysql_native_password AS %s", (user, host, encrypted_password)
     elif plugin:
         auth_clause, auth_args = _get_plugin_auth_clause(
@@ -326,12 +321,17 @@ def user_add(cursor, user, host, host_all, password, encrypted,
     return {'changed': True, 'password_changed': not used_existing_password, 'attributes': final_attributes}
 
 
+def _get_native_password_hash(cursor, password, old_user_mgmt):
+    if old_user_mgmt:
+        cursor.execute("SELECT PASSWORD(%s)", (password,))
+    else:
+        cursor.execute("SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))", (password,))
+    return cursor.fetchone()[0]
+
+
 def is_hash(password):
-    ishash = False
-    if len(password) == 41 and password[0] == '*':
-        if frozenset(password[1:]).issubset(string.hexdigits):
-            ishash = True
-    return ishash
+    return (len(password) == 41 and password[0] == '*' and
+            frozenset(password[1:]).issubset(string.hexdigits))
 
 
 def _privileges_mod(cursor, user, host, new_priv, append_privs, subtract_privs,
@@ -451,11 +451,7 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
                 if not is_hash(encrypted_password):
                     module.fail_json(msg="encrypted was specified however it does not appear to be a valid hash expecting: *SHA1(SHA1(your_password))")
             else:
-                if old_user_mgmt:
-                    cursor.execute("SELECT PASSWORD(%s)", (password,))
-                else:
-                    cursor.execute("SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))", (password,))
-                encrypted_password = cursor.fetchone()[0]
+                encrypted_password = _get_native_password_hash(cursor, password, old_user_mgmt)
 
             if current_pass_hash != encrypted_password:
                 password_changed = True
@@ -470,11 +466,10 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
                 changed = True
 
         # Handle password expiration
-        if bool(password_expire):
+        if password_expire:
             if not server_supports_password_expire(cursor):
                 module.fail_json(msg="The server version does not match the requirements "
                                      "for password_expire parameter. See module's documentation.")
-            update = False
             current_password_policy = get_password_expiration_policy(cursor, user, host)
             password_expired = is_password_expired(cursor, user, host)
             # Check if changes needed to be applied.
@@ -482,8 +477,6 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
                     (current_password_policy == 0 and password_expire == "never") or
                     (current_password_policy == password_expire_interval and password_expire == "interval") or
                     (password_expire == 'now' and password_expired)):
-
-                update = True
 
                 if not module.check_mode:
                     set_password_expire(cursor, user, host, password_expire, password_expire_interval)
@@ -619,12 +612,7 @@ def user_delete(cursor, user, host, host_all, check_mode):
 def user_get_hostnames(cursor, user):
     cursor.execute("SELECT Host FROM mysql.user WHERE user = %s", (user,))
     hostnames_raw = cursor.fetchall()
-    hostnames = []
-
-    for hostname_raw in hostnames_raw:
-        hostnames.append(hostname_raw[0])
-
-    return hostnames
+    return [hostname_raw[0] for hostname_raw in hostnames_raw]
 
 
 def privileges_get(cursor, user, host, role=False):
@@ -1063,7 +1051,7 @@ def limit_resources(module, cursor, user, host, resource_limits, check_mode):
     if not needs_to_change:
         return False
 
-    if needs_to_change and check_mode:
+    if check_mode:
         return True
 
     # If not check_mode

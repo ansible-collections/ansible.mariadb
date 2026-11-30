@@ -499,7 +499,7 @@ def main():
     login_password = module.params["login_password"]
     user = module.params["name"]
     password = module.params["password"]
-    encrypted = module.boolean(module.params["encrypted"])
+    encrypted = module.params["encrypted"]
     host = module.params["host"].lower()
     host_all = module.params["host_all"]
     state = module.params["state"]
@@ -508,8 +508,8 @@ def main():
     check_implicit_admin = module.params["check_implicit_admin"]
     connect_timeout = module.params["connect_timeout"]
     config_file = module.params["config_file"]
-    append_privs = module.boolean(module.params["append_privs"])
-    subtract_privs = module.boolean(module.params['subtract_privs'])
+    append_privs = module.params["append_privs"]
+    subtract_privs = module.params['subtract_privs']
     update_password = module.params['update_password']
     attributes = module.params['attributes']
     ssl_cert = module.params["client_cert"]
@@ -529,7 +529,7 @@ def main():
     column_case_sensitive = module.params["column_case_sensitive"]
     password_expire = module.params["password_expire"]
     password_expire_interval = module.params["password_expire_interval"]
-    locked = module.boolean(module.params['locked'])
+    locked = module.params['locked']
 
     if priv and not isinstance(priv, (str, dict)):
         module.fail_json(msg="priv parameter must be str or dict but %s was passed" % type(priv))
