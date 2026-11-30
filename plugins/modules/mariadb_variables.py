@@ -6,6 +6,7 @@
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
 from __future__ import absolute_import, division, print_function
+
 __metaclass__ = type
 
 DOCUMENTATION = r'''
@@ -91,8 +92,13 @@ import warnings
 from re import match
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.ansible.mariadb.plugins.module_utils.connect import connect, driver, driver_fail_msg, common_argument_spec
 from ansible.module_utils.common.text.converters import to_native
+from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
+    common_argument_spec,
+    connect,
+    driver,
+    driver_fail_msg,
+)
 from ansible_collections.ansible.mariadb.plugins.module_utils.variable import (
     convert_bool,
     get_variable,
@@ -106,9 +112,9 @@ executed_queries = []
 def main():
     argument_spec = common_argument_spec()
     argument_spec.update(
-        variable=dict(type='str', required=True),
-        value=dict(type='str'),
-        mode=dict(type='str', choices=['global', 'persist', 'persist_only']),
+        variable={'type': 'str', 'required': True},
+        value={'type': 'str'},
+        mode={'type': 'str', 'choices': ['global', 'persist', 'persist_only']},
     )
 
     module = AnsibleModule(
@@ -132,31 +138,34 @@ def main():
                     "It will be removed in collection version 8.0.0.")
 
     if var is None:
-        module.fail_json(msg="Cannot run without variable to operate with")
+        return module.fail_json(msg="Cannot run without variable to operate with")
     if match('^[0-9A-Za-z_.]+$', var) is None:
-        module.fail_json(msg="invalid variable name \"%s\"" % var)
+        return module.fail_json(msg=f'invalid variable name "{var}"')
     if driver is None:
-        module.fail_json(msg=driver_fail_msg)
+        return module.fail_json(msg=driver_fail_msg)
     else:
         warnings.filterwarnings('error', category=driver.Warning)
 
     try:
-        cursor, db_conn = connect(module, user, password, config_file, ssl_cert, ssl_key, ssl_ca, db,
-                                  connect_timeout=connect_timeout, check_hostname=check_hostname)
+        cursor, _db_conn = connect(module, user, password, config_file, ssl_cert, ssl_key, ssl_ca, db,
+                                   connect_timeout=connect_timeout, check_hostname=check_hostname)
     except Exception as e:
         if os.path.exists(config_file):
-            module.fail_json(msg=("unable to connect to database, check login_user and "
-                                  "login_password are correct or %s has the credentials. "
-                                  "Exception message: %s" % (config_file, to_native(e))))
+            msg = (
+                "unable to connect to database, check login_user and "
+                f"login_password are correct or {config_file} has the credentials. "
+                f"Exception message: {to_native(e)}"
+            )
+            return module.fail_json(msg=msg)
         else:
-            module.fail_json(msg="unable to find %s. Exception message: %s" % (config_file, to_native(e)))
+            return module.fail_json(msg=f"unable to find {config_file}. Exception message: {to_native(e)}")
 
     var_val = get_variable(cursor, var)
     if var_val is None:
-        module.fail_json(msg="Variable not available \"%s\"" % var, changed=False)
+        return module.fail_json(msg=f'Variable not available "{var}"', changed=False)
 
     if value is None:
-        module.exit_json(msg=var_val)
+        return module.exit_json(msg=var_val)
 
     # Type values before using them
     value_wanted = typedvalue(value)
@@ -165,21 +174,21 @@ def main():
         value_wanted = convert_bool(value_wanted)
 
     if value_wanted == value_actual:
-        module.exit_json(msg="Variable is already set to requested value.", changed=False)
+        return module.exit_json(msg="Variable is already set to requested value.", changed=False)
 
     try:
         set_variable(cursor, var, value_wanted)
-        executed_queries.append("SET GLOBAL `%s` = %s" % (var, value_wanted))
+        executed_queries.append(f"SET GLOBAL `{var}` = {value_wanted}")
         cursor.fetchall()
         result = True
     except Exception as e:
         result = to_native(e)
 
     if result is True:
-        module.exit_json(msg="Variable change succeeded prev_value=%s" % value_actual,
-                         changed=True, queries=executed_queries)
+        return module.exit_json(msg=f"Variable change succeeded prev_value={value_actual}",
+                                changed=True, queries=executed_queries)
     else:
-        module.fail_json(msg=result, changed=False)
+        return module.fail_json(msg=result, changed=False)
 
 
 if __name__ == '__main__':

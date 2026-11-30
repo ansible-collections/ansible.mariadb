@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 
-from __future__ import (absolute_import, division, print_function)
+from __future__ import absolute_import, division, print_function
+
 __metaclass__ = type
 
-from contextlib import contextmanager
 import json
 import sys
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -18,6 +19,7 @@ except ImportError:
 from ansible.module_utils import basic
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.text.converters import to_bytes
+
 try:
     from ansible.module_utils.testing import patch_module_args  # pyright: ignore[reportMissingImports]
 except ImportError:
