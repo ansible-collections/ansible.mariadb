@@ -150,7 +150,7 @@ def mogrify_requires(query, params, tls_requires):
     if tls_requires:
         if isinstance(tls_requires, dict):
             k, v = zip(*tls_requires.items())
-            requires_query = " AND ".join(("%s %%s" % key for key in k))
+            requires_query = " AND ".join("%s %%s" % key for key in k)
             params += v
         else:
             requires_query = tls_requires
@@ -261,12 +261,12 @@ def user_add(cursor, user, host, host_all, password, encrypted,
         existing_auth = get_existing_authentication(cursor, user)
         if existing_auth:
             if len(existing_auth) != 1:
-                module.warn("An account with the username %s has a different "
+                module.warn(f"An account with the username {user} has a different "
                             "password than the others existing accounts. Thus "
                             "on_new_username can't decide which password to "
                             "reuse so it will use your provided password "
                             "instead. If no password is provided, the account "
-                            "will have an empty password!" % user)
+                            "will have an empty password!")
                 used_existing_password = False
             else:
                 plugin_hash_string = existing_auth[0]['plugin_hash_string']
@@ -338,12 +338,11 @@ def _privileges_mod(cursor, user, host, new_priv, append_privs, subtract_privs,
             # If the user has the GRANT OPTION on a db.table, revoke it first.
             if "GRANT" in priv:
                 grant_option = True
-            if db_table not in new_priv:
-                if user != "root" and "PROXY" not in priv:
-                    msg = "Privileges updated"
-                    if not check_mode:
-                        privileges_revoke(cursor, user, host, db_table, priv, grant_option, role)
-                    changed = True
+            if db_table not in new_priv and user != "root" and "PROXY" not in priv:
+                msg = "Privileges updated"
+                if not check_mode:
+                    privileges_revoke(cursor, user, host, db_table, priv, grant_option, role)
+                changed = True
 
     # If the user doesn't currently have any privileges on a db.table, then
     # we can perform a straight grant operation.
@@ -390,7 +389,7 @@ def _privileges_mod(cursor, user, host, new_priv, append_privs, subtract_privs,
             grant_privs.append('USAGE')
 
         if len(grant_privs) + len(revoke_privs) > 0:
-            msg = "Privileges updated: granted %s, revoked %s" % (grant_privs, revoke_privs)
+            msg = f"Privileges updated: granted {grant_privs}, revoked {revoke_privs}")
             if not check_mode:
                 if len(revoke_privs) > 0:
                     privileges_revoke(cursor, user, host, db_table, revoke_privs, grant_option, role)
@@ -618,7 +617,7 @@ def privileges_get(cursor, user, host, role=False):
             if res:
                 continue
 
-            raise InvalidPrivsError('unable to parse the MySQL grant string: %s' % grant[0])
+            raise InvalidPrivsError(f'unable to parse the MySQL grant string: grant[0]}')
 
         privileges = res.group(1).split(",")
         privileges = [pick(x.strip()) for x in privileges]
@@ -874,8 +873,10 @@ def privileges_grant(cursor, user, host, db_table, priv, tls_requires, role=Fals
     try:
         cursor.execute(query, params)
     except (driver.ProgrammingError, driver.OperationalError, driver.InternalError) as e:
-        raise InvalidPrivsError("Error granting privileges, invalid priv string: %s , params: %s, query: %s ,"
-                                " exception: %s." % (priv_string, str(params), query, str(e)))
+        raise InvalidPrivsError("Error granting privileges, invalid priv string: "
+                                f"{priv_string} , params: {str(params)}, query: {query} ,"
+                                f" exception: {str(e)}."
+        )
 
 
 def convert_priv_dict_to_str(priv):
@@ -1073,4 +1074,3 @@ def is_password_expired(cursor, user, host):
     if str(expired) == "Y":
         return True
     return False
-
