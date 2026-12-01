@@ -43,7 +43,7 @@
             | selectattr('version', 'equalto', '8.0.0')
             | list | length == 1
           - result_module.warnings | join(' ') is search("not supported by MariaDB")
-          - not result_query.query_result[0]
+          - result_query.query_result[0] | length == 0
 
     # Real mode
     - name: Attributes | Create user with attributes
@@ -74,7 +74,7 @@
             | selectattr('version', 'equalto', '8.0.0')
             | list | length == 1
           - result_module.warnings | join(' ') is search("not supported by MariaDB")
-          - result_query.query_result[0]
+          - result_query.query_result[0] | length == 1
 
     # Idempotency
     - name: Attributes | Create user with attributes a second time
