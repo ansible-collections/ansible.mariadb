@@ -309,6 +309,7 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
     _privileges_mod,
     convert_priv_dict_to_str,
     get_mode,
+    invalid_priv_type_message,
     privileges_grant,
     privileges_unpack,
 )
@@ -739,9 +740,7 @@ def main():
     sql_log_bin = module.params['sql_log_bin']
 
     if priv and not isinstance(priv, (str, dict)):
-        msg = ('The "priv" parameter must be str or dict '
-               f'but {type(priv)} was passed')
-        module.fail_json(msg=msg)
+        module.fail_json(msg=invalid_priv_type_message(priv))
 
     if priv and isinstance(priv, dict):
         priv = convert_priv_dict_to_str(priv)

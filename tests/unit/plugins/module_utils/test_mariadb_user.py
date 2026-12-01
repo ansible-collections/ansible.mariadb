@@ -13,6 +13,7 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
     _privileges_mod,
     handle_grant_on_col,
     has_grant_on_col,
+    invalid_priv_type_message,
     normalize_col_grants,
     sort_column_order,
     privileges_get,
@@ -46,6 +47,20 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
 )
 def test_get_plugin_auth_clause(plugin, plugin_hash_string, plugin_auth_string, salt, expected):
     assert _get_plugin_auth_clause(plugin, plugin_hash_string, plugin_auth_string, salt) == expected
+
+
+@pytest.mark.parametrize(
+    'priv,expected',
+    [
+        ([], 'list'),
+        (1, 'int'),
+        (None, 'NoneType'),
+    ],
+)
+def test_invalid_priv_type_message(priv, expected):
+    assert invalid_priv_type_message(priv) == (
+        'priv parameter must be str or dict but %s was passed' % expected
+    )
 
 
 @pytest.mark.parametrize(

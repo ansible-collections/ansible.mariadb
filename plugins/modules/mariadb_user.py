@@ -439,6 +439,7 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
     InvalidPrivsError,
     convert_priv_dict_to_str,
     get_mode,
+    invalid_priv_type_message,
     limit_resources,
     privileges_unpack,
     sanitize_requires,
@@ -524,7 +525,7 @@ def main():
     locked = module.params['locked']
 
     if priv and not isinstance(priv, (str, dict)):
-        return module.fail_json(msg=f"priv parameter must be str or dict but {type(priv)} was passed")
+        return module.fail_json(msg=invalid_priv_type_message(priv))
 
     if priv and isinstance(priv, dict):
         priv = convert_priv_dict_to_str(priv)

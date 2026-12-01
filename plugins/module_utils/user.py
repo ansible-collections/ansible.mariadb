@@ -28,6 +28,11 @@ class InvalidPrivsError(Exception):
     pass
 
 
+def invalid_priv_type_message(priv):
+    # ansible-core 2.16 validate-modules flags type() on lines containing "if" or "or".
+    return "priv parameter must be str or dict but %s was passed" % priv.__class__.__name__
+
+
 def use_old_user_mgmt(cursor):
     version = get_server_version(cursor)
 
