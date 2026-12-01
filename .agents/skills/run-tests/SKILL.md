@@ -22,7 +22,50 @@ DO NOT TRIGGER when:
 
 ## Test Infrastructure
 
-All tests run inside Docker/Podman via `ansible-test --docker`. No local package installation is needed. The collection must be installed at `ansible_collections/ansible/mariadb/` (relative to a directory on `ANSIBLE_COLLECTIONS_PATHS`) for imports to resolve correctly.
+CI uses two independent ansible-core matrices:
+
+- `.github/workflows/nox.yml` runs antsibull-nox sessions for ansible-core `2.18` to `2.22` and `devel`, as configured by `antsibull-nox.toml`.
+- `.github/workflows/certification.yml` runs the Red Hat partner certification workflow. It auto-detects the minimum version from `requires_ansible` in `meta/runtime.yml`. Because this collection declares `requires_ansible: '>=2.16.0'`, certification also runs sanity with `stable-2.16`. This version is not part of the nox matrix.
+
+Do not use the host's `ansible-test --version` as proof that a CI matrix passes. The host package validates only the ansible-core version that is installed.
+
+### Local prerequisites
+
+The recommended local workflow is antsibull-nox, which installs each tool and ansible-core version in isolated nox environments. You do not need to install a specific `ansible-test` or `ansible-lint` version on the workstation.
+
+The `noxfile.py` metadata declares `nox[pbs]`, so nox downloads a standalone Python under `~/.local/share/nox/pythons` when no compatible interpreter is installed. Do not install a versioned system Python such as `python3.12` for these tests.
+
+Fedora:
+
+```bash
+sudo dnf install make pipx podman python3
+```
+
+Debian/Ubuntu:
+
+```bash
+sudo apt update
+sudo apt install make pipx podman python3
+```
+
+macOS with Homebrew:
+
+```bash
+brew install make pipx podman
+```
+
+Then:
+
+```bash
+pipx ensurepath
+# Open a new shell after ensurepath
+export ANSIBLE_TEST_PREFER_PODMAN=true
+podman info
+```
+
+The collection must be installed at `ansible_collections/ansible/mariadb/` (relative to a directory on `ANSIBLE_COLLECTIONS_PATHS`) for imports to resolve correctly. See `TESTING.md` for the complete setup, including the certification `stable-2.16` reproduction.
+
+If nox reports `uv binary not found` and then installs a managed Python, this is normal: the `pbs` extra is handling the download. If it reports that nox was installed without the `[pbs]` extra, use `pipx run --refresh noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity-2.18` to rebuild a stale script environment.
 
 ---
 
@@ -30,20 +73,45 @@ All tests run inside Docker/Podman via `ansible-test --docker`. No local package
 
 ### Sanity
 
-Checks style, documentation, and imports for a changed file:
+Run the CI nox matrix from the collection root. Options after `noxfile.py` are passed to nox; pipx options such as `--refresh` must appear before the script. The examples use the long form of nox's `-R` (`--reuse-existing-virtualenvs --no-install`) and nox's `-e` (`--session`):
 
 ```bash
-ansible-test sanity plugins/modules/mariadb_db.py --docker -vvv
+pipx run noxfile.py --list
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity-2.18
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity-2.19
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity-2.20
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity-2.21
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity-2.22
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity-devel
 ```
+
+To reproduce the certification `stable-2.16` run without uv or a versioned system Python, use pipx's standalone Python support:
+
+```bash
+pipx run --python 3.12 --fetch-python=missing --spec 'ansible-core==2.16.19' ansible-test --version
+pipx run --python 3.12 --fetch-python=missing --spec 'ansible-core==2.16.19' ansible-test sanity --docker default -v
+```
+
+A direct `ansible-test sanity ...` command is valid, but it validates only the ansible-core version installed in the active environment. Do not use it to claim compatibility with a different CI matrix entry.
 
 ### Unit
 
-Runs unit tests for changed files:
+Run the CI nox matrix:
 
 ```bash
-ansible-test units tests/unit/plugins/modules/test_mariadb_info.py --docker -vvv
-ansible-test units tests/unit/plugins/module_utils/test_connect.py --docker -vvv
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-units-2.18
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-units-2.19
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-units-2.20
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-units-2.21
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-units-2.22
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-units-devel
 ```
+
+Or, from a matching ansible-core environment:
+
+```bash
+ansible-test units tests/unit/plugins/modules/test_mariadb_info.py --docker default -v
+ansible-test units tests/unit/plugins/module_utils/test_connect.py --docker default -v
 ```
 
 Unit tests live under `tests/unit/plugins/` and use the **PyTest** framework. Every new function or class method MUST have a corresponding unit test.
