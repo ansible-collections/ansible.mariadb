@@ -205,7 +205,7 @@ If the sandbox cannot run Podman, state that integration tests were not run and 
 | Refactoring | yes | yes | no |
 | Documentation only | yes | no | no |
 
-In a restricted sandbox, “sanity yes” may be limited to `git diff --check` plus `--local --test compile`; report that limitation explicitly.
+In a restricted sandbox, 'sanity yes' may be limited to `git diff --check` plus `--local --test compile`; report that limitation explicitly.
 
 ## Integration Test Pattern
 
