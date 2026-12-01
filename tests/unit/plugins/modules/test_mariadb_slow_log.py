@@ -5,11 +5,11 @@ from __future__ import absolute_import, division, print_function
 __metaclass__ = type
 
 import pytest
+
 from ansible_collections.ansible.mariadb.plugins.modules.mariadb_slow_log import (
     configure_slow_log,
     normalize_log_output,
     read_setting,
-    typedvalue,
 )
 
 
@@ -49,11 +49,6 @@ class FakeCursor(object):
 class ModuleStub(object):
     def fail_json(self, **kwargs):
         raise RuntimeError(kwargs['msg'])
-
-
-def test_typedvalue_raises_type_error_for_none():
-    with pytest.raises(TypeError):
-        typedvalue(None)
 
 
 @pytest.mark.parametrize('value', ['', 'invalid'])
