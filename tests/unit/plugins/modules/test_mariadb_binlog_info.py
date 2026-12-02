@@ -35,7 +35,7 @@ def test_get_info_returns_requested_subsets_with_normalized_totals():
 
     cursor.execute.side_effect = execute_side_effect
 
-    info = MySQL_Binlog_Info(MagicMock(), cursor, 'mariadb', '11.8.7')
+    info = MySQL_Binlog_Info(MagicMock(), cursor, '11.8.7')
 
     result = info.get_info(['current', 'logs', 'totals'])
 
@@ -76,7 +76,7 @@ def test_get_info_settings_returns_only_binlog_related_variables():
 
     cursor.execute.side_effect = execute_side_effect
 
-    info = MySQL_Binlog_Info(MagicMock(), cursor, 'mariadb', '11.8.7')
+    info = MySQL_Binlog_Info(MagicMock(), cursor, '11.8.7')
 
     result = info.get_info(['settings'])
 
@@ -112,7 +112,7 @@ def test_get_info_uses_mariadb_gtid_fallback_when_missing_from_status():
 
     cursor.execute.side_effect = execute_side_effect
 
-    info = MySQL_Binlog_Info(MagicMock(), cursor, 'mariadb', '10.11.8')
+    info = MySQL_Binlog_Info(MagicMock(), cursor, '10.11.8')
 
     result = info.get_info(['current'])
 
@@ -146,7 +146,7 @@ def test_get_info_exclusion_filter_omits_requested_subset():
 
     cursor.execute.side_effect = execute_side_effect
 
-    info = MySQL_Binlog_Info(MagicMock(), cursor, 'mariadb', '11.8.7')
+    info = MySQL_Binlog_Info(MagicMock(), cursor, '11.8.7')
 
     result = info.get_info(['!settings'])
 
@@ -175,7 +175,7 @@ def test_get_info_fails_when_binary_logging_is_disabled():
     module = MagicMock()
     module.fail_json.side_effect = RuntimeError
 
-    info = MySQL_Binlog_Info(module, cursor, 'mariadb', '11.8.7')
+    info = MySQL_Binlog_Info(module, cursor, '11.8.7')
 
     with pytest.raises(RuntimeError):
         info.get_info(['settings'])

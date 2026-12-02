@@ -996,24 +996,16 @@ def get_resource_limits(cursor, user, host):
         'MAX_USER_CONNECTIONS': res[3],
     }
 
-    cursor.execute("SELECT VERSION()")
-    srv_type = cursor.fetchone()
+    query = ('SELECT max_statement_time AS MAX_STATEMENT_TIME '
+                'FROM mysql.user WHERE User = %s AND Host = %s')
+    cursor.execute(query, (user, host))
+    res_max_statement_time = cursor.fetchone()
+
     # mariadb_info use a DictCursor so we must convert back to a list
     # otherwise we get KeyError 0
-    if isinstance(srv_type, dict):
-        srv_type = list(srv_type.values())
-
-    if 'mariadb' in srv_type[0].lower():
-        query = ('SELECT max_statement_time AS MAX_STATEMENT_TIME '
-                 'FROM mysql.user WHERE User = %s AND Host = %s')
-        cursor.execute(query, (user, host))
-        res_max_statement_time = cursor.fetchone()
-
-        # mariadb_info use a DictCursor so we must convert back to a list
-        # otherwise we get KeyError 0
-        if isinstance(res_max_statement_time, dict):
-            res_max_statement_time = list(res_max_statement_time.values())
-        current_limits['MAX_STATEMENT_TIME'] = res_max_statement_time[0]
+    if isinstance(res_max_statement_time, dict):
+        res_max_statement_time = list(res_max_statement_time.values())
+    current_limits['MAX_STATEMENT_TIME'] = res_max_statement_time[0]
 
     return current_limits
 
@@ -1072,9 +1064,6 @@ def limit_resources(module, cursor, user, host, resource_limits, check_mode):
                              "for resource_limits parameter. See module's documentation.")
 
     cursor.execute("SELECT VERSION()")
-    if 'mariadb' not in cursor.fetchone()[0].lower():
-        if 'MAX_STATEMENT_TIME' in resource_limits:
-            module.fail_json(msg="MAX_STATEMENT_TIME resource limit is only supported by MariaDB.")
 
     current_limits = get_resource_limits(cursor, user, host)
 

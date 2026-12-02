@@ -150,10 +150,9 @@ class MySQL_Binlog_Info(object):
         'encrypt_binlog',
     )
 
-    def __init__(self, module, cursor, server_implementation, server_version):
+    def __init__(self, module, cursor, server_version):
         self.module = module
         self.cursor = cursor
-        self.server_implementation = server_implementation
         self.command_resolver = CommandResolver(server_version)
         self.info = {
             'current': {},
@@ -226,7 +225,7 @@ class MySQL_Binlog_Info(object):
         current = res[0]
         executed_gtid_set = current.get('Executed_Gtid_Set') or current.get('Gtid_Binlog_Pos')
 
-        if executed_gtid_set is None and self.server_implementation == 'mariadb':
+        if executed_gtid_set is None:
             gtid_res = self.__exec_sql('SELECT @@global.gtid_binlog_pos AS gtid_binlog_pos')
             if gtid_res:
                 executed_gtid_set = gtid_res[0].get('gtid_binlog_pos')
@@ -329,7 +328,7 @@ def main():
 
     server_version = get_server_version(cursor)
 
-    mysql = MySQL_Binlog_Info(module, cursor, 'mariadb', server_version)
+    mysql = MySQL_Binlog_Info(module, cursor, server_version)
 
     module.exit_json(changed=False, **mysql.get_info(filter_))
 

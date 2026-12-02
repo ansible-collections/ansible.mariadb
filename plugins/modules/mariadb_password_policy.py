@@ -167,23 +167,10 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.variable import (
 
 
 SETTING_VARIABLES = {
-    'mysql': {
-        'policy': 'validate_password.policy',
-        'length': 'validate_password.length',
-        'mixed_case_count': 'validate_password.mixed_case_count',
-        'number_count': 'validate_password.number_count',
-        'special_char_count': 'validate_password.special_char_count',
-        'check_user_name': 'validate_password.check_user_name',
-        'password_lifetime': 'default_password_lifetime',
-        'password_history': 'password_history',
-        'reuse_interval': 'password_reuse_interval',
-    },
-    'mariadb': {
-        'length': 'simple_password_check_minimal_length',
-        'mixed_case_count': 'simple_password_check_letters_same_case',
-        'number_count': 'simple_password_check_digits',
-        'special_char_count': 'simple_password_check_other_characters',
-    },
+    'length': 'simple_password_check_minimal_length',
+    'mixed_case_count': 'simple_password_check_letters_same_case',
+    'number_count': 'simple_password_check_digits',
+    'special_char_count': 'simple_password_check_other_characters',
 }
 
 MYSQL_ONLY_OPTIONS = (
@@ -223,10 +210,9 @@ def normalize_policy_value(value):
 
 
 class MySQLPasswordPolicy(object):
-    def __init__(self, module, cursor, server_implementation):
+    def __init__(self, module, cursor):
         self.module = module
         self.cursor = cursor
-        self.server_implementation = server_implementation
 
     def configure(self, desired_settings, mode='global', check_mode=False):
         self.validate_supported_settings(desired_settings, mode)
@@ -281,7 +267,7 @@ class MySQLPasswordPolicy(object):
                 )
 
     def read_setting(self, setting_name):
-        variable_name = SETTING_VARIABLES[self.server_implementation][setting_name]
+        variable_name = SETTING_VARIABLES[setting_name]
         value = get_variable(self.cursor, variable_name)
         if value is not None:
             return variable_name, value
@@ -378,7 +364,7 @@ def main():
         'reuse_interval': module.params['reuse_interval'],
     }
 
-    password_policy = MySQLPasswordPolicy(module, cursor, 'mariadb')
+    password_policy = MySQLPasswordPolicy(module, cursor)
     module.exit_json(
         **password_policy.configure(
             desired_settings,
