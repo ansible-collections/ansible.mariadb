@@ -1,5 +1,11 @@
 ---
 requires_ansible: '>=2.16.0'
+plugin_routing:
+  modules:
+    mariadb_password_policy:
+      deprecation:
+        removal_version: 8.0.0
+        warning_text: Use ansible.mariadb.mariadb_variables or ansible.mariadb.mariadb_query instead.
 action_groups:
   all:
     - mariadb_db

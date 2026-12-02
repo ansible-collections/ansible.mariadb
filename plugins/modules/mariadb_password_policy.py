@@ -13,7 +13,13 @@ module: mariadb_password_policy
 
 short_description: Manage MariaDB password policy settings
 
+deprecated:
+  removed_in: '8.0.0'
+  why: The four MariaDB settings managed by this module can be managed directly using MariaDB variables.
+  alternative: Use M(ansible.mariadb.mariadb_variables) or M(ansible.mariadb.mariadb_query) instead.
+
 description:
+  - This module is deprecated and will be removed in collection version 8.0.0.
   - This module only supports MariaDB; all MySQL-related options will be removed in the next releases. Use the C(ansible.mysql) collection for MySQL automation.
   - Manage password policy settings on MariaDB.
   - This module is configuration-only and does not install or uninstall password validation components or plugins.
