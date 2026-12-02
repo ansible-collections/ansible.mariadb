@@ -997,7 +997,7 @@ def get_resource_limits(cursor, user, host):
     }
 
     query = ('SELECT max_statement_time AS MAX_STATEMENT_TIME '
-                'FROM mysql.user WHERE User = %s AND Host = %s')
+             'FROM mysql.user WHERE User = %s AND Host = %s')
     cursor.execute(query, (user, host))
     res_max_statement_time = cursor.fetchone()
 
