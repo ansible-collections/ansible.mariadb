@@ -9,11 +9,12 @@
   block:
 
     # ============================================================
-    # Fail creating a user
+    # Attributes are not supported by MariaDB: they are ignored
+    # with a warning instead of failing the task.
     #
 
     # Check mode
-    - name: Attributes | Attempt to create user with attributes with mariadb in check mode
+    - name: Attributes | Create user with attributes in check mode
       mariadb_user:
         <<: *mariadb_params
         name: '{{ user_name_2 }}'
@@ -21,25 +22,31 @@
         password: '{{ user_password_2 }}'
         attributes:
           key1: "value1"
-      ignore_errors: yes
-      register: result_module
       check_mode: yes
+      register: result_module
 
-    - name: Attributes | Run query to verify user creation with attributes fails with mariadb in check mode
+    - name: Attributes | Run query to verify user is not created in check mode
       mariadb_query:
         <<: *mariadb_params
         query: 'SELECT user FROM mysql.user WHERE user = "{{ user_name_2 }}" AND host = "%"'
-      ignore_errors: yes
       register: result_query
 
-    - name: Attributes | Assert that creating user with attributes fails with mariadb in check mode
+    - name: Attributes | Assert attributes are ignored with a warning in check mode
       assert:
         that:
-          - result_module is failed
-          - not result_query.query_result[0]
+          - result_module is not failed
+          - result_module is changed
+          - result_module.attributes is none
+          - >-
+            result_module.deprecations
+            | selectattr('msg', 'equalto', "Param 'attributes' is deprecated. See the module docs for more information")
+            | selectattr('version', 'equalto', '8.0.0')
+            | list | length == 1
+          - result_module.warnings | join(' ') is search("not supported by MariaDB")
+          - result_query.query_result[0] | length == 0
 
     # Real mode
-    - name: Attributes | Attempt to create user with attributes with mariadb
+    - name: Attributes | Create user with attributes
       mariadb_user:
         <<: *mariadb_params
         name: '{{ user_name_2 }}'
@@ -47,17 +54,51 @@
         password: '{{ user_password_2 }}'
         attributes:
           key1: "value1"
-      ignore_errors: yes
       register: result_module
 
-    - name: Attributes | Run query to verify user creation with attributes fails with mariadb
+    - name: Attributes | Run query to verify user is created
       mariadb_query:
         <<: *mariadb_params
         query: 'SELECT user FROM mysql.user WHERE user = "{{ user_name_2 }}" AND host = "%"'
       register: result_query
 
-    - name: Attributes | Assert that creating user with attributes fails with mariadb
+    - name: Attributes | Assert user is created and attributes are ignored with a warning
       assert:
         that:
-          - result_module is failed
-          - not result_query.query_result[0]
+          - result_module is not failed
+          - result_module is changed
+          - result_module.attributes is none
+          - >-
+            result_module.deprecations
+            | selectattr('msg', 'equalto', "Param 'attributes' is deprecated. See the module docs for more information")
+            | selectattr('version', 'equalto', '8.0.0')
+            | list | length == 1
+          - result_module.warnings | join(' ') is search("not supported by MariaDB")
+          - result_query.query_result[0] | length == 1
+
+    # Idempotency
+    - name: Attributes | Create user with attributes a second time
+      mariadb_user:
+        <<: *mariadb_params
+        name: '{{ user_name_2 }}'
+        host: '%'
+        password: '{{ user_password_2 }}'
+        attributes:
+          key1: "value1"
+      register: result_module
+
+    - name: Attributes | Assert idempotency and that the warning is still reported
+      assert:
+        that:
+          - result_module is not failed
+          - result_module is not changed
+          - result_module.warnings | join(' ') is search("not supported by MariaDB")
+
+  always:
+    - name: Attributes | Remove user
+      mariadb_user:
+        <<: *mariadb_params
+        name: '{{ user_name_2 }}'
+        host_all: true
+        state: absent
+      ignore_errors: true

@@ -6,6 +6,7 @@
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
 from __future__ import absolute_import, division, print_function
+
 __metaclass__ = type
 
 DOCUMENTATION = r'''
@@ -13,7 +14,7 @@ DOCUMENTATION = r'''
 module: mariadb_user
 short_description: Adds or removes a user from a MariaDB database
 description:
-   - This module only supports MariaDB; all MySQL-related options will be removed in the next releases.
+   - This module only supports MariaDB.
      Use the C(ansible.mysql) collection for MySQL automation.
    - Adds or removes a user from a MariaDB database.
 options:
@@ -203,22 +204,19 @@ options:
 
   attributes:
     description:
-      - "Create, update, or delete user attributes (arbitrary 'key: value' comments) for the user."
-      - MySQL server must support the INFORMATION_SCHEMA.USER_ATTRIBUTES table. Provided since MySQL 8.0.
-      - To delete an existing attribute, set its value to null.
+      - This option is not supported by MariaDB, which does not provide INFORMATION_SCHEMA.USER_ATTRIBUTES.
+      - Providing a non-empty value is ignored with a warning.
+      - This option and the C(attributes) return value are deprecated and will be removed in ansible.mariadb 8.0.0.
+        Use M(ansible.mysql.mysql_user) to manage MySQL user attributes instead.
     type: dict
     version_added: '3.9.0'
 
 notes:
-   - Compatible with MariaDB.
    - "MariaDB server installs with default I(login_user) of C(root) and no password.
      To secure this user as part of an idempotent playbook, you must create at least two tasks:
      1) change the root user's password, without providing any I(login_user)/I(login_password) details,
      2) drop a C(~/.my.cnf) file containing the new root credentials.
      Subsequent runs of the playbook will then succeed by reading the new credentials from the file."
-   - On MySQL versions before 9.7.0, the C(password) argument uses C(mysql_native_password) hashing.
-     On MySQL 9.7.0+, C(mysql_native_password) was removed and the password is applied via C(IDENTIFIED BY),
-     letting the server use C(caching_sha2_password) instead. The C(encrypted) argument is not supported on MySQL 9.7.0+.
 
 attributes:
   check_mode:
@@ -305,13 +303,6 @@ EXAMPLES = r'''
     priv:
       FUNCTION my_db.my_function: EXECUTE
     state: present
-
-- name: Modify user attributes, creating the attribute 'foo' and removing the attribute 'bar'
-  ansible.mariadb.mariadb_user:
-    name: bob
-    attributes:
-      foo: "foo"
-      bar: null
 
 - name: Modify user to require TLS connection with a valid client certificate
   ansible.mariadb.mariadb_user:
@@ -433,18 +424,22 @@ EXAMPLES = r'''
 RETURN = '''#'''
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.ansible.mariadb.plugins.module_utils.database import SQLParseError
+from ansible.module_utils.common.text.converters import to_native
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
+    common_argument_spec,
     connect,
     driver,
     driver_fail_msg,
-    common_argument_spec,
     set_session_vars,
 )
+from ansible_collections.ansible.mariadb.plugins.module_utils.database import (
+    SQLParseError,
+)
 from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
+    InvalidPrivsError,
     convert_priv_dict_to_str,
     get_mode,
-    InvalidPrivsError,
+    invalid_priv_type_message,
     limit_resources,
     privileges_unpack,
     sanitize_requires,
@@ -453,8 +448,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
     user_exists,
     user_mod,
 )
-from ansible.module_utils.common.text.converters import to_native
-
 
 # ===========================================
 # Module execution.
@@ -464,31 +457,31 @@ from ansible.module_utils.common.text.converters import to_native
 def main():
     argument_spec = common_argument_spec()
     argument_spec.update(
-        name=dict(type='str', required=True),
-        password=dict(type='str', no_log=True),
-        encrypted=dict(type='bool', default=False),
-        host=dict(type='str', default='localhost'),
-        host_all=dict(type="bool", default=False),
-        state=dict(type='str', default='present', choices=['absent', 'present']),
-        priv=dict(type='raw'),
-        tls_requires=dict(type='dict'),
-        append_privs=dict(type='bool', default=False),
-        subtract_privs=dict(type='bool', default=False),
-        attributes=dict(type='dict'),
-        check_implicit_admin=dict(type='bool', default=False),
-        update_password=dict(type='str', default='always', choices=['always', 'on_create', 'on_new_username'], no_log=False),
-        sql_log_bin=dict(type='bool', default=True),
-        plugin=dict(default=None, type='str'),
-        plugin_hash_string=dict(default=None, type='str'),
-        plugin_auth_string=dict(default=None, type='str'),
-        salt=dict(default=None, type='str'),
-        resource_limits=dict(type='dict'),
-        force_context=dict(type='bool', default=False),
-        session_vars=dict(type='dict'),
-        column_case_sensitive=dict(type='bool', default=True),
-        password_expire=dict(type='str', choices=['now', 'never', 'default', 'interval'], no_log=True),
-        password_expire_interval=dict(type='int', required_if=[('password_expire', 'interval', True)], no_log=True),
-        locked=dict(type='bool'),
+        name={'type': 'str', 'required': True},
+        password={'type': 'str', 'no_log': True},
+        encrypted={'type': 'bool', 'default': False},
+        host={'type': 'str', 'default': 'localhost'},
+        host_all={'type': 'bool', 'default': False},
+        state={'type': 'str', 'default': 'present', 'choices': ['absent', 'present']},
+        priv={'type': 'raw'},
+        tls_requires={'type': 'dict'},
+        append_privs={'type': 'bool', 'default': False},
+        subtract_privs={'type': 'bool', 'default': False},
+        attributes={'type': 'dict', 'removed_in_version': '8.0.0', 'removed_from_collection': 'ansible.mariadb'},
+        check_implicit_admin={'type': 'bool', 'default': False},
+        update_password={'type': 'str', 'default': 'always', 'choices': ['always', 'on_create', 'on_new_username'], 'no_log': False},
+        sql_log_bin={'type': 'bool', 'default': True},
+        plugin={'default': None, 'type': 'str'},
+        plugin_hash_string={'default': None, 'type': 'str'},
+        plugin_auth_string={'default': None, 'type': 'str'},
+        salt={'default': None, 'type': 'str'},
+        resource_limits={'type': 'dict'},
+        force_context={'type': 'bool', 'default': False},
+        session_vars={'type': 'dict'},
+        column_case_sensitive={'type': 'bool', 'default': True},
+        password_expire={'type': 'str', 'choices': ['now', 'never', 'default', 'interval'], 'no_log': True},
+        password_expire_interval={'type': 'int', 'required_if': [('password_expire', 'interval', True)], 'no_log': True},
+        locked={'type': 'bool'},
     )
     module = AnsibleModule(
         argument_spec=argument_spec,
@@ -499,7 +492,7 @@ def main():
     login_password = module.params["login_password"]
     user = module.params["name"]
     password = module.params["password"]
-    encrypted = module.boolean(module.params["encrypted"])
+    encrypted = module.params["encrypted"]
     host = module.params["host"].lower()
     host_all = module.params["host_all"]
     state = module.params["state"]
@@ -508,8 +501,8 @@ def main():
     check_implicit_admin = module.params["check_implicit_admin"]
     connect_timeout = module.params["connect_timeout"]
     config_file = module.params["config_file"]
-    append_privs = module.boolean(module.params["append_privs"])
-    subtract_privs = module.boolean(module.params['subtract_privs'])
+    append_privs = module.params["append_privs"]
+    subtract_privs = module.params['subtract_privs']
     update_password = module.params['update_password']
     attributes = module.params['attributes']
     ssl_cert = module.params["client_cert"]
@@ -529,19 +522,19 @@ def main():
     column_case_sensitive = module.params["column_case_sensitive"]
     password_expire = module.params["password_expire"]
     password_expire_interval = module.params["password_expire_interval"]
-    locked = module.boolean(module.params['locked'])
+    locked = module.params['locked']
 
     if priv and not isinstance(priv, (str, dict)):
-        module.fail_json(msg="priv parameter must be str or dict but %s was passed" % type(priv))
+        return module.fail_json(msg=invalid_priv_type_message(priv))
 
     if priv and isinstance(priv, dict):
         priv = convert_priv_dict_to_str(priv)
 
     if driver is None:
-        module.fail_json(msg=driver_fail_msg)
+        return module.fail_json(msg=driver_fail_msg)
 
     if password_expire_interval and password_expire_interval < 1:
-        module.fail_json(msg="password_expire_interval value \
+        return module.fail_json(msg="password_expire_interval value \
                              should be positive number")
 
     if salt:
@@ -551,6 +544,9 @@ def main():
             module.fail_json(msg="salt must be 20 characters long")
         if plugin != 'caching_sha2_password':
             module.fail_json(msg="salt requires caching_sha2_password plugin")
+
+    if attributes:
+        module.warn("The 'attributes' option is not supported by MariaDB and is ignored.")
 
     cursor = None
     try:
@@ -565,8 +561,12 @@ def main():
             cursor, db_conn = connect(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
                                       connect_timeout=connect_timeout, check_hostname=check_hostname, autocommit=True)
     except Exception as e:
-        module.fail_json(msg="unable to connect to database, check login_user and login_password are correct or %s has the credentials. "
-                             "Exception message: %s" % (config_file, to_native(e)))
+        fail_msg = (
+            "unable to connect to database, check login_user and "
+            f"login_password are correct or {config_file} has the credentials. "
+            f"Exception message: {to_native(e)}"
+        )
+        return module.fail_json(msg=fail_msg)
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")
@@ -578,53 +578,52 @@ def main():
         try:
             mode = get_mode(cursor)
         except Exception as e:
-            module.fail_json(msg=to_native(e))
+            return module.fail_json(msg=to_native(e))
 
         priv = privileges_unpack(priv, mode, column_case_sensitive, ensure_usage=not subtract_privs)
+    changed = False
+    msg = ""
     password_changed = False
-    final_attributes = None
     if state == "present":
         if user_exists(cursor, user, host, host_all):
             try:
                 if update_password == "always":
                     result = user_mod(cursor, user, host, host_all, password, encrypted,
                                       plugin, plugin_hash_string, plugin_auth_string, salt,
-                                      priv, append_privs, subtract_privs, attributes, tls_requires, module,
+                                      priv, append_privs, subtract_privs, tls_requires, module,
                                       password_expire, password_expire_interval, locked=locked)
 
                 else:
                     result = user_mod(cursor=cursor, user=user, host=host, host_all=host_all, password=None,
                                       encrypted=encrypted, plugin=None, plugin_hash_string=None, plugin_auth_string=None,
                                       salt=None, new_priv=priv, append_privs=append_privs, subtract_privs=subtract_privs,
-                                      attributes=attributes, tls_requires=tls_requires, module=module,
+                                      tls_requires=tls_requires, module=module,
                                       password_expire=password_expire, password_expire_interval=password_expire_interval,
                                       locked=locked)
                 changed = result['changed']
                 msg = result['msg']
                 password_changed = result['password_changed']
-                final_attributes = result['attributes']
 
             except (SQLParseError, InvalidPrivsError, driver.Error) as e:
-                module.fail_json(msg=to_native(e))
+                return module.fail_json(msg=to_native(e))
         else:
             if host_all:
-                module.fail_json(msg="host_all parameter cannot be used when adding a user")
+                return module.fail_json(msg="host_all parameter cannot be used when adding a user")
             try:
                 if subtract_privs:
                     priv = None  # avoid granting unwanted privileges
                 reuse_existing_password = update_password == 'on_new_username'
                 result = user_add(cursor, user, host, host_all, password, encrypted,
                                   plugin, plugin_hash_string, plugin_auth_string, salt,
-                                  priv, attributes, tls_requires, reuse_existing_password, module,
+                                  priv, tls_requires, reuse_existing_password, module,
                                   password_expire, password_expire_interval, locked=locked)
                 changed = result['changed']
                 password_changed = result['password_changed']
-                final_attributes = result['attributes']
                 if changed:
                     msg = "User added"
 
             except (SQLParseError, InvalidPrivsError, driver.Error) as e:
-                module.fail_json(msg=to_native(e))
+                return module.fail_json(msg=to_native(e))
 
         if resource_limits:
             changed = limit_resources(module, cursor, user, host, resource_limits, module.check_mode) or changed
@@ -636,7 +635,7 @@ def main():
         else:
             changed = False
             msg = "User doesn't exist"
-    module.exit_json(changed=changed, user=user, msg=msg, password_changed=password_changed, attributes=final_attributes)
+    return module.exit_json(changed=changed, user=user, msg=msg, password_changed=password_changed, attributes=None)
 
 
 if __name__ == '__main__':

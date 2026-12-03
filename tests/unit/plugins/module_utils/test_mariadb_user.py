@@ -8,10 +8,12 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
+    _get_native_password_hash,
     _get_plugin_auth_clause,
     _privileges_mod,
     handle_grant_on_col,
     has_grant_on_col,
+    invalid_priv_type_message,
     normalize_col_grants,
     sort_column_order,
     privileges_get,
@@ -45,6 +47,35 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
 )
 def test_get_plugin_auth_clause(plugin, plugin_hash_string, plugin_auth_string, salt, expected):
     assert _get_plugin_auth_clause(plugin, plugin_hash_string, plugin_auth_string, salt) == expected
+
+
+@pytest.mark.parametrize(
+    'priv,expected',
+    [
+        ([], 'list'),
+        (1, 'int'),
+        (None, 'NoneType'),
+    ],
+)
+def test_invalid_priv_type_message(priv, expected):
+    assert invalid_priv_type_message(priv) == (
+        'priv parameter must be str or dict but %s was passed' % expected
+    )
+
+
+@pytest.mark.parametrize(
+    'old_user_mgmt,expected_query',
+    [
+        (True, 'SELECT PASSWORD(%s)'),
+        (False, "SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))"),
+    ],
+)
+def test_get_native_password_hash(old_user_mgmt, expected_query):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = ('*password_hash',)
+
+    assert _get_native_password_hash(cursor, 'secret', old_user_mgmt) == '*password_hash'
+    cursor.execute.assert_called_once_with(expected_query, ('secret',))
 
 
 @pytest.mark.parametrize('role,user,host', [
