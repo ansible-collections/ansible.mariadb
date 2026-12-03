@@ -352,10 +352,9 @@ class MySQL_Info(object):
         5. add info about the new subset with an example to RETURN block
     """
 
-    def __init__(self, module, cursor, server_implementation, server_version):
+    def __init__(self, module, cursor, server_version):
         self.module = module
         self.cursor = cursor
-        self.server_implementation = server_implementation
         self.server_version = server_version
         self.command_resolver = CommandResolver(self.server_version)
         self.info = {
@@ -783,13 +782,12 @@ def main():
                'Exception message: %s' % (connector_name, connector_version, config_file, to_native(e)))
         module.fail_json(msg)
 
-    server_implementation = 'mariadb'  # TODO remove in stacked PR #44
     server_version = get_server_version(cursor)
 
     ###############################
     # Create object and do main job
 
-    mysql = MySQL_Info(module, cursor, server_implementation, server_version)
+    mysql = MySQL_Info(module, cursor, server_version)
 
     module.exit_json(changed=False,
                      server_engine='MariaDB',

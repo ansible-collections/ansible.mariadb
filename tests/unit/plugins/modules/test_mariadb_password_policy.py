@@ -131,7 +131,7 @@ def test_configure_uses_mariadb_simple_password_check_mapping():
         'simple_password_check_other_characters': '1',
     })
 
-    policy = MySQLPasswordPolicy(ModuleStub(), cursor, 'mariadb')
+    policy = MySQLPasswordPolicy(ModuleStub(), cursor)
 
     result = policy.configure({
         'length': 12,
@@ -150,7 +150,7 @@ def test_configure_uses_mariadb_simple_password_check_mapping():
 
 
 def test_configure_fails_when_requested_validation_facility_is_missing():
-    policy = MySQLPasswordPolicy(ModuleStub(), FakeCursor({}), 'mariadb')
+    policy = MySQLPasswordPolicy(ModuleStub(), FakeCursor({}))
 
     with pytest.raises(RuntimeError) as exc_info:
         policy.configure({'length': 12})
@@ -162,7 +162,6 @@ def test_read_setting_returns_mapped_mariadb_variable_name_and_value():
     policy = MySQLPasswordPolicy(
         ModuleStub(),
         FakeCursor({'simple_password_check_minimal_length': '12'}),
-        'mariadb',
     )
 
     variable_name, value = policy.read_setting('length')
@@ -172,7 +171,7 @@ def test_read_setting_returns_mapped_mariadb_variable_name_and_value():
 
 
 def test_normalize_value_handles_supported_setting_types():
-    policy = MySQLPasswordPolicy(ModuleStub(), FakeCursor({}), 'mariadb')
+    policy = MySQLPasswordPolicy(ModuleStub(), FakeCursor({}))
 
     assert policy.normalize_value('length', '12') == 12
 
