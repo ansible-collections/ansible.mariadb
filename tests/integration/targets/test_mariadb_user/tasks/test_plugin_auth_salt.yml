@@ -1,0 +1,181 @@
+---
+# Create and change a caching_sha2_password user from plugin_auth_string and
+# salt, then log in as that user. MariaDB rejected the hex literal the module
+# used to send (AS 0x...) with error 1064.
+# (https://github.com/ansible-collections/ansible.mariadb/issues/28)
+#
+# MariaDB ships caching_sha2_password from 11.4.9, 11.8.4 and 12.1, but does
+# not load it by default. On those servers the tests install the plugin
+# (INSTALL SONAME 'auth_mysql_sha2') so they always run, and uninstall it
+# afterwards if they installed it. Older servers have no such plugin and
+# skip the tests.
+#
+# A plugin installed at runtime may have no RSA keys, and then the server
+# only accepts caching_sha2_password logins over TLS. The login tasks set
+# check_hostname so the connector uses TLS (the server's certificate is
+# self-signed, so it is not verified).
+
+- vars:
+    mariadb_parameters: &mariadb_params
+      login_user: '{{ mariadb_user }}'
+      login_password: '{{ mariadb_password }}'
+      login_host: '{{ mariadb_host }}'
+      login_port: '{{ mariadb_primary_port }}'
+    salt_user: 'test_salt_user'
+    salt_value: 'TDwqdanU82d0yNtvaabb'
+    salt_password_1: 'Pw1-salted-sha2'
+    salt_password_2: 'Pw2-salted-sha2'
+
+  block:
+
+    - name: Salt | Get the server version
+      ansible.builtin.command: >-
+        {{ mariadb_command }} -BNe "SELECT VERSION()"
+      register: salt_server_version
+      changed_when: false
+
+    - name: Salt | Decide whether the server supports caching_sha2_password
+      ansible.builtin.set_fact:
+        salt_version: "{{ salt_server_version.stdout | regex_search('^[0-9]+[.][0-9]+[.][0-9]+') }}"
+
+    - name: Salt | Set the supported flag
+      ansible.builtin.set_fact:
+        salt_plugin_supported: >-
+          {{ (salt_version is version('11.4.9', '>=') and salt_version is version('11.5.0', '<'))
+             or (salt_version is version('11.8.4', '>=') and salt_version is version('11.9.0', '<'))
+             or salt_version is version('12.1.0', '>=') }}
+
+    - name: Salt | Check whether the caching_sha2_password plugin is active
+      ansible.builtin.command: >-
+        {{ mariadb_command }} -BNe "SELECT PLUGIN_STATUS
+        FROM information_schema.PLUGINS
+        WHERE PLUGIN_NAME = 'caching_sha2_password'"
+      register: salt_plugin_status
+      changed_when: false
+      when: salt_plugin_supported | bool
+
+    - name: Salt | Install the caching_sha2_password plugin
+      ansible.mariadb.mariadb_query:
+        <<: *mariadb_params
+        query: "INSTALL SONAME 'auth_mysql_sha2'"
+      register: salt_plugin_installed
+      when:
+        - salt_plugin_supported | bool
+        - salt_plugin_status.stdout != 'ACTIVE'
+
+    - name: Salt | Skip on servers without caching_sha2_password
+      ansible.builtin.debug:
+        msg: "MariaDB {{ salt_version }} has no caching_sha2_password plugin; skipping the salt tests"
+      when: not (salt_plugin_supported | bool)
+
+    - name: Salt | Run the tests when caching_sha2_password is supported
+      when: salt_plugin_supported | bool
+      block:
+
+        - name: Salt | Create user with plugin_auth_string and salt
+          ansible.mariadb.mariadb_user:
+            <<: *mariadb_params
+            name: '{{ salt_user }}'
+            host: '%'
+            plugin: caching_sha2_password
+            plugin_auth_string: '{{ salt_password_1 }}'
+            salt: '{{ salt_value }}'
+          register: result
+
+        - name: Salt | Assert user was created
+          ansible.builtin.assert:
+            that:
+              - result is changed
+
+        - name: Salt | Read the stored plugin and authentication string
+          ansible.builtin.command: >-
+            {{ mariadb_command }} -BNe "SELECT plugin, LEFT(authentication_string, 27)
+            FROM mysql.user WHERE user = '{{ salt_user }}' AND host = '%'"
+          register: salt_auth
+          changed_when: false
+
+        - name: Salt | Assert the hash uses the given salt
+          ansible.builtin.assert:
+            that:
+              - salt_auth.stdout == 'caching_sha2_password\t$A$005$' ~ salt_value
+
+        - name: Salt | Create the same user again
+          ansible.mariadb.mariadb_user:
+            <<: *mariadb_params
+            name: '{{ salt_user }}'
+            host: '%'
+            plugin: caching_sha2_password
+            plugin_auth_string: '{{ salt_password_1 }}'
+            salt: '{{ salt_value }}'
+          register: result
+
+        - name: Salt | Assert nothing changed
+          ansible.builtin.assert:
+            that:
+              - result is not changed
+
+        - name: Salt | Log in as the user with the password
+          ansible.mariadb.mariadb_query:
+            login_user: '{{ salt_user }}'
+            login_password: '{{ salt_password_1 }}'
+            login_host: '{{ mariadb_host }}'
+            login_port: '{{ mariadb_primary_port }}'
+            check_hostname: false
+            query: 'SELECT 1'
+
+        - name: Salt | Change the password, keeping the salt
+          ansible.mariadb.mariadb_user:
+            <<: *mariadb_params
+            name: '{{ salt_user }}'
+            host: '%'
+            plugin: caching_sha2_password
+            plugin_auth_string: '{{ salt_password_2 }}'
+            salt: '{{ salt_value }}'
+          register: result
+
+        - name: Salt | Assert password was changed
+          ansible.builtin.assert:
+            that:
+              - result is changed
+
+        - name: Salt | Log in as the user with the new password
+          ansible.mariadb.mariadb_query:
+            login_user: '{{ salt_user }}'
+            login_password: '{{ salt_password_2 }}'
+            login_host: '{{ mariadb_host }}'
+            login_port: '{{ mariadb_primary_port }}'
+            check_hostname: false
+            query: 'SELECT 1'
+
+        - name: Salt | Log in as the user with the old password
+          ansible.mariadb.mariadb_query:
+            login_user: '{{ salt_user }}'
+            login_password: '{{ salt_password_1 }}'
+            login_host: '{{ mariadb_host }}'
+            login_port: '{{ mariadb_primary_port }}'
+            check_hostname: false
+            query: 'SELECT 1'
+          register: result
+          ignore_errors: true
+
+        - name: Salt | Assert the old password no longer works
+          ansible.builtin.assert:
+            that:
+              - result is failed
+
+  always:
+
+    - name: Salt | Drop the user
+      ansible.mariadb.mariadb_user:
+        <<: *mariadb_params
+        name: '{{ salt_user }}'
+        host: '%'
+        state: absent
+
+    - name: Salt | Uninstall the plugin if the tests installed it
+      ansible.mariadb.mariadb_query:
+        <<: *mariadb_params
+        query: "UNINSTALL SONAME 'auth_mysql_sha2'"
+      when:
+        - salt_plugin_installed is defined
+        - salt_plugin_installed is not skipped

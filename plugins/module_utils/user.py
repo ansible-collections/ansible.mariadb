@@ -231,8 +231,9 @@ def _get_plugin_auth_clause(plugin, plugin_hash_string, plugin_auth_string, salt
 
     if salt:
         expected_auth_string = mysql_sha256_password_hash(password=plugin_auth_string, salt=salt)
-        auth_clause = " AS 0x" + expected_auth_string.encode().hex().upper()
-        return expected_auth_string, auth_clause, ()
+        # MariaDB does not accept the MySQL hex literal (AS 0x...), so pass
+        # the hash as a bound string parameter.
+        return expected_auth_string, " AS %s", (expected_auth_string,)
 
     if plugin == 'pam':
         auth_clause = " USING %s"
