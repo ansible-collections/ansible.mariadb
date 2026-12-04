@@ -9,6 +9,11 @@
 # (INSTALL SONAME 'auth_mysql_sha2') so they always run, and uninstall it
 # afterwards if they installed it. Older servers have no such plugin and
 # skip the tests.
+#
+# A plugin installed at runtime may have no RSA keys, and then the server
+# only accepts caching_sha2_password logins over TLS. The login tasks set
+# check_hostname so the connector uses TLS (the server's certificate is
+# self-signed, so it is not verified).
 
 - vars:
     mariadb_parameters: &mariadb_params
@@ -115,6 +120,7 @@
             login_password: '{{ salt_password_1 }}'
             login_host: '{{ mariadb_host }}'
             login_port: '{{ mariadb_primary_port }}'
+            check_hostname: false
             query: 'SELECT 1'
 
         - name: Salt | Change the password, keeping the salt
@@ -138,6 +144,7 @@
             login_password: '{{ salt_password_2 }}'
             login_host: '{{ mariadb_host }}'
             login_port: '{{ mariadb_primary_port }}'
+            check_hostname: false
             query: 'SELECT 1'
 
         - name: Salt | Log in as the user with the old password
@@ -146,6 +153,7 @@
             login_password: '{{ salt_password_1 }}'
             login_host: '{{ mariadb_host }}'
             login_port: '{{ mariadb_primary_port }}'
+            check_hostname: false
             query: 'SELECT 1'
           register: result
           ignore_errors: true
@@ -168,4 +176,6 @@
       ansible.mariadb.mariadb_query:
         <<: *mariadb_params
         query: "UNINSTALL SONAME 'auth_mysql_sha2'"
-      when: salt_plugin_installed is changed
+      when:
+        - salt_plugin_installed is defined
+        - salt_plugin_installed is not skipped
