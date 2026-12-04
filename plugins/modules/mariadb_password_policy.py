@@ -13,7 +13,13 @@ module: mariadb_password_policy
 
 short_description: Manage MariaDB password policy settings
 
+deprecated:
+  removed_in: '8.0.0'
+  why: The four MariaDB settings managed by this module can be managed directly using MariaDB variables.
+  alternative: Use M(ansible.mariadb.mariadb_variables) or M(ansible.mariadb.mariadb_query) instead.
+
 description:
+  - This module is deprecated and will be removed in collection version 8.0.0.
   - This module only supports MariaDB; all MySQL-related options will be removed in the next releases. Use the C(ansible.mysql) collection for MySQL automation.
   - Manage password policy settings on MariaDB.
   - This module is configuration-only and does not install or uninstall password validation components or plugins.
@@ -111,7 +117,7 @@ seealso:
     link: https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/simple-password-check-plugin
 
 extends_documentation_fragment:
-  - ansible.mariadb.mysql
+  - ansible.mariadb.connect
 '''
 
 EXAMPLES = r'''
@@ -152,36 +158,25 @@ settings:
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.text.converters import to_native
 
-from ansible_collections.ansible.mariadb.plugins.module_utils._version import LooseVersion
-from ansible_collections.ansible.mariadb.plugins.module_utils.database import mysql_quote_identifier
-from ansible_collections.ansible.mariadb.plugins.module_utils.mysql import (
-    get_server_implementation,
-    get_server_version,
-    mysql_common_argument_spec,
-    mysql_connect,
-    mysql_driver,
-    mysql_driver_fail_msg,
+from ansible_collections.ansible.mariadb.plugins.module_utils.database import quote_identifier
+from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
+    common_argument_spec,
+    connect,
+    driver,
+    driver_fail_msg,
+)
+from ansible_collections.ansible.mariadb.plugins.module_utils.variable import (
+    convert_bool,
+    get_variable,
+    set_variable,
 )
 
 
 SETTING_VARIABLES = {
-    'mysql': {
-        'policy': 'validate_password.policy',
-        'length': 'validate_password.length',
-        'mixed_case_count': 'validate_password.mixed_case_count',
-        'number_count': 'validate_password.number_count',
-        'special_char_count': 'validate_password.special_char_count',
-        'check_user_name': 'validate_password.check_user_name',
-        'password_lifetime': 'default_password_lifetime',
-        'password_history': 'password_history',
-        'reuse_interval': 'password_reuse_interval',
-    },
-    'mariadb': {
-        'length': 'simple_password_check_minimal_length',
-        'mixed_case_count': 'simple_password_check_letters_same_case',
-        'number_count': 'simple_password_check_digits',
-        'special_char_count': 'simple_password_check_other_characters',
-    },
+    'length': 'simple_password_check_minimal_length',
+    'mixed_case_count': 'simple_password_check_letters_same_case',
+    'number_count': 'simple_password_check_digits',
+    'special_char_count': 'simple_password_check_other_characters',
 }
 
 MYSQL_ONLY_OPTIONS = (
@@ -210,28 +205,6 @@ def normalize_int_value(value):
     return int(value)
 
 
-def get_variable(cursor, mysqlvar):
-    cursor.execute("SHOW GLOBAL VARIABLES WHERE Variable_name = %s", (mysqlvar,))
-    rows = cursor.fetchall()
-    return rows[0][1] if rows else None
-
-
-def set_variable(cursor, mysqlvar, value, mode):
-    query = "SET %s %s = " % (mode.upper(), mysql_quote_identifier(mysqlvar, 'vars'))
-    cursor.execute(query + "%s", (value,))
-
-
-def normalize_bool_setting_value(value):
-    if isinstance(value, str):
-        value = value.upper()
-
-    if value in ('ON', '1', 1, True):
-        return 'ON'
-    if value in ('OFF', '0', 0, False):
-        return 'OFF'
-    return value
-
-
 def normalize_policy_value(value):
     value = str(value).strip().lower()
     numeric_policy = {
@@ -243,10 +216,9 @@ def normalize_policy_value(value):
 
 
 class MySQLPasswordPolicy(object):
-    def __init__(self, module, cursor, server_implementation):
+    def __init__(self, module, cursor):
         self.module = module
         self.cursor = cursor
-        self.server_implementation = server_implementation
 
     def configure(self, desired_settings, mode='global', check_mode=False):
         self.validate_supported_settings(desired_settings, mode)
@@ -274,35 +246,34 @@ class MySQLPasswordPolicy(object):
 
         if check_mode:
             for _setting_name, variable_name, query_value in planned_changes:
-                queries.append(self.format_set_query(variable_name, query_value, mode))
+                queries.append(self.format_set_query(variable_name, query_value))
             return dict(changed=changed, queries=queries, settings=effective_settings)
 
         for _setting_name, variable_name, query_value in planned_changes:
             try:
-                set_variable(self.cursor, variable_name, query_value, mode)
+                set_variable(self.cursor, variable_name, query_value)
             except Exception as exc:
                 self.module.fail_json(
                     msg='Failed to set %s: %s' % (variable_name, to_native(exc)),
                     changed=False,
                 )
-            queries.append(self.format_set_query(variable_name, query_value, mode))
+            queries.append(self.format_set_query(variable_name, query_value))
 
         return dict(changed=changed, queries=queries, settings=effective_settings)
 
     def validate_supported_settings(self, desired_settings, mode):
-        if self.server_implementation == 'mariadb':
-            if mode == 'persist':
-                self.module.fail_json(msg='mode=persist is supported only on MySQL.', changed=False)
+        if mode == 'persist':
+            self.module.fail_json(msg='mode=persist is supported only on MySQL.', changed=False)
 
-            for option_name in MYSQL_ONLY_OPTIONS:
-                if desired_settings.get(option_name) is not None:
-                    self.module.fail_json(
-                        msg='Parameter "%s" is supported only on MySQL.' % option_name,
-                        changed=False,
-                    )
+        for option_name in MYSQL_ONLY_OPTIONS:
+            if desired_settings.get(option_name) is not None:
+                self.module.fail_json(
+                    msg='Parameter "%s" is supported only on MySQL.' % option_name,
+                    changed=False,
+                )
 
     def read_setting(self, setting_name):
-        variable_name = SETTING_VARIABLES[self.server_implementation][setting_name]
+        variable_name = SETTING_VARIABLES[setting_name]
         value = get_variable(self.cursor, variable_name)
         if value is not None:
             return variable_name, value
@@ -316,7 +287,7 @@ class MySQLPasswordPolicy(object):
         if setting_name == 'policy':
             return normalize_policy_value(value)
         if setting_name == 'check_user_name':
-            return normalize_bool_setting_value(value)
+            return convert_bool(value)
         if setting_name in INTEGER_OPTIONS:
             return normalize_int_value(value)
         return value
@@ -325,16 +296,16 @@ class MySQLPasswordPolicy(object):
         if setting_name == 'policy':
             return str(normalized_value).upper()
         if setting_name == 'check_user_name':
-            return normalize_bool_setting_value(normalized_value)
+            return convert_bool(normalized_value)
         return normalized_value
 
     @staticmethod
-    def format_set_query(variable_name, value, mode):
-        return "SET %s %s = %s" % (mode.upper(), mysql_quote_identifier(variable_name, 'vars'), value)
+    def format_set_query(variable_name, value):
+        return "SET GLOBAL %s = %s" % (quote_identifier(variable_name, 'vars'), value)
 
 
 def main():
-    argument_spec = mysql_common_argument_spec()
+    argument_spec = common_argument_spec()
     argument_spec.update(
         policy=dict(type='str', choices=['low', 'medium', 'strong']),
         length=dict(type='int'),
@@ -364,11 +335,11 @@ def main():
         supports_check_mode=True,
     )
 
-    if mysql_driver is None:
-        module.fail_json(msg=mysql_driver_fail_msg)
+    if driver is None:
+        module.fail_json(msg=driver_fail_msg)
 
     try:
-        cursor, _db_conn = mysql_connect(
+        cursor, _db_conn = connect(
             module,
             module.params['login_user'],
             module.params['login_password'],
@@ -387,12 +358,6 @@ def main():
                 "Exception message: %s" % (module.params['config_file'], to_native(exc))
         )
 
-    server_implementation = get_server_implementation(cursor)
-    if server_implementation == 'mysql':
-        server_version = get_server_version(cursor).split('-', 1)[0]
-        if module.params['mode'] == 'persist' and LooseVersion(server_version) < LooseVersion('8.0'):
-            module.fail_json(msg='mode=persist requires MySQL 8.0 or later.', changed=False)
-
     desired_settings = {
         'policy': module.params['policy'],
         'length': module.params['length'],
@@ -405,7 +370,7 @@ def main():
         'reuse_interval': module.params['reuse_interval'],
     }
 
-    password_policy = MySQLPasswordPolicy(module, cursor, server_implementation)
+    password_policy = MySQLPasswordPolicy(module, cursor)
     module.exit_json(
         **password_policy.configure(
             desired_settings,

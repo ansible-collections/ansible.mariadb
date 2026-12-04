@@ -1,0 +1,4 @@
+deprecated_features:
+  - mariadb_user - deprecate the MySQL-only ``attributes`` option and ``attributes`` return value;
+    they will be removed in ansible.mariadb 8.0.0. MariaDB does not support user attributes;
+    non-empty ``attributes`` values are ignored with a warning.

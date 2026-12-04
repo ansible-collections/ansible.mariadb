@@ -4,8 +4,11 @@
 # used to send (AS 0x...) with error 1064.
 # (https://github.com/ansible-collections/ansible.mariadb/issues/28)
 #
-# MariaDB has caching_sha2_password from 11.4.9, 11.8.4 and 12.1, so the
-# tests only run when the server reports the plugin as ACTIVE.
+# MariaDB ships caching_sha2_password from 11.4.9, 11.8.4 and 12.1, but does
+# not load it by default. On those servers the tests install the plugin
+# (INSTALL SONAME 'auth_mysql_sha2') so they always run, and uninstall it
+# afterwards if they installed it. Older servers have no such plugin and
+# skip the tests.
 
 - vars:
     mariadb_parameters: &mariadb_params
@@ -20,6 +23,23 @@
 
   block:
 
+    - name: Salt | Get the server version
+      ansible.builtin.command: >-
+        {{ mariadb_command }} -BNe "SELECT VERSION()"
+      register: salt_server_version
+      changed_when: false
+
+    - name: Salt | Decide whether the server supports caching_sha2_password
+      ansible.builtin.set_fact:
+        salt_version: "{{ salt_server_version.stdout | regex_search('^[0-9]+[.][0-9]+[.][0-9]+') }}"
+
+    - name: Salt | Set the supported flag
+      ansible.builtin.set_fact:
+        salt_plugin_supported: >-
+          {{ (salt_version is version('11.4.9', '>=') and salt_version is version('11.5.0', '<'))
+             or (salt_version is version('11.8.4', '>=') and salt_version is version('11.9.0', '<'))
+             or salt_version is version('12.1.0', '>=') }}
+
     - name: Salt | Check whether the caching_sha2_password plugin is active
       ansible.builtin.command: >-
         {{ mariadb_command }} -BNe "SELECT PLUGIN_STATUS
@@ -27,9 +47,24 @@
         WHERE PLUGIN_NAME = 'caching_sha2_password'"
       register: salt_plugin_status
       changed_when: false
+      when: salt_plugin_supported | bool
 
-    - name: Salt | Run the tests when caching_sha2_password is available
-      when: salt_plugin_status.stdout == 'ACTIVE'
+    - name: Salt | Install the caching_sha2_password plugin
+      ansible.mariadb.mariadb_query:
+        <<: *mariadb_params
+        query: "INSTALL SONAME 'auth_mysql_sha2'"
+      register: salt_plugin_installed
+      when:
+        - salt_plugin_supported | bool
+        - salt_plugin_status.stdout != 'ACTIVE'
+
+    - name: Salt | Skip on servers without caching_sha2_password
+      ansible.builtin.debug:
+        msg: "MariaDB {{ salt_version }} has no caching_sha2_password plugin; skipping the salt tests"
+      when: not (salt_plugin_supported | bool)
+
+    - name: Salt | Run the tests when caching_sha2_password is supported
+      when: salt_plugin_supported | bool
       block:
 
         - name: Salt | Create user with plugin_auth_string and salt
@@ -128,3 +163,9 @@
         name: '{{ salt_user }}'
         host: '%'
         state: absent
+
+    - name: Salt | Uninstall the plugin if the tests installed it
+      ansible.mariadb.mariadb_query:
+        <<: *mariadb_params
+        query: "UNINSTALL SONAME 'auth_mysql_sha2'"
+      when: salt_plugin_installed is changed

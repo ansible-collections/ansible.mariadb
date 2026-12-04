@@ -1,0 +1,4 @@
+minor_changes:
+  - mariadb_variables - removed the MySQL-only ``persist`` and ``persist_only`` functionality, including ``mysqld-auto.cnf`` handling. Use a custom role to manage server settings to persist changes.
+deprecated_features:
+  - mariadb_variables - the ``mode`` parameter is ignored and deprecated; it will be removed in collection version 8.0.0.

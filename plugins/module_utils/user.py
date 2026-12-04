@@ -12,31 +12,95 @@ __metaclass__ = type
 # Simplified BSD License (see simplified_bsd.txt or https://opensource.org/licenses/BSD-2-Clause)
 
 import string
-import json
 import re
 
-from ansible_collections.ansible.mariadb.plugins.module_utils.mysql import (
-    mysql_driver,
-    get_server_implementation,
+from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
+    driver,
+    get_server_version,
 )
-from ansible_collections.ansible.mariadb.plugins.module_utils.implementations.mysql.hash import (
+from ansible_collections.ansible.mariadb.plugins.module_utils.hash import (
     mysql_sha256_password_hash,
 )
+from ansible_collections.ansible.mariadb.plugins.module_utils.version import LooseVersion
 
 
 class InvalidPrivsError(Exception):
     pass
 
 
+def invalid_priv_type_message(priv):
+    # ansible-core 2.16 validate-modules flags type() on lines containing "if" or "or".
+    return "priv parameter must be str or dict but %s was passed" % priv.__class__.__name__
+
+
+def use_old_user_mgmt(cursor):
+    version = get_server_version(cursor)
+
+    return LooseVersion(version) < LooseVersion("10.2")
+
+
+def server_supports_alter_user(cursor):
+    version = get_server_version(cursor)
+
+    return LooseVersion(version) >= LooseVersion("10.2")
+
+
+def server_supports_password_expire(cursor):
+    version = get_server_version(cursor)
+
+    return LooseVersion(version) >= LooseVersion("10.4.3")
+
+
+def get_tls_requires(cursor, user, host):
+    """Get user TLS requirements.
+    Reads directly from mysql.user table allowing for a more
+    readable code.
+
+    Args:
+        cursor (cursor): DB driver cursor object.
+        user (str): User name.
+        host (str): User host name.
+
+    Returns: Dictionary containing current TLS required
+    """
+    tls_requires = dict()
+
+    query = ('SELECT ssl_type, ssl_cipher, x509_issuer, x509_subject '
+             'FROM mysql.user WHERE User = %s AND Host = %s')
+    cursor.execute(query, (user, host))
+    res = cursor.fetchone()
+
+    # mariadb_info use a DictCursor so we must convert back to a list
+    # otherwise we get KeyError 0
+    if isinstance(res, dict):
+        res = list(res.values())
+
+    # When user don't require SSL, res value is: ('', '', '', '')
+    if not any(res):
+        return None
+
+    if res[0] == 'ANY':
+        tls_requires['SSL'] = None
+
+    if res[0] == 'X509':
+        tls_requires['X509'] = None
+
+    if res[1]:
+        tls_requires['CIPHER'] = res[1]
+
+    if res[2]:
+        tls_requires['ISSUER'] = res[2]
+
+    if res[3]:
+        tls_requires['SUBJECT'] = res[3]
+    return tls_requires
+
+
 def get_mode(cursor):
     cursor.execute('SELECT @@sql_mode')
     result = cursor.fetchone()
     mode_str = result[0]
-    if 'ANSI' in mode_str:
-        mode = 'ANSI'
-    else:
-        mode = 'NOTANSI'
-    return mode
+    return 'ANSI' if 'ANSI' in mode_str else 'NOTANSI'
 
 
 def user_exists(cursor, user, host, host_all):
@@ -91,7 +155,7 @@ def mogrify_requires(query, params, tls_requires):
     if tls_requires:
         if isinstance(tls_requires, dict):
             k, v = zip(*tls_requires.items())
-            requires_query = " AND ".join(("%s %%s" % key for key in k))
+            requires_query = " AND ".join("%s %%s" % key for key in k)
             params += v
         else:
             requires_query = tls_requires
@@ -117,45 +181,28 @@ def get_existing_authentication(cursor, user, host=None):
     If hostname is provided, return only the information about this particular
     account.
     """
-    cursor.execute("SELECT VERSION()")
-    srv_type = cursor.fetchone()
-    # Mysql_info use a DictCursor so we must convert back to a list
-    # otherwise we get KeyError 0
-    if isinstance(srv_type, dict):
-        srv_type = list(srv_type.values())
-
-    if 'mariadb' in srv_type[0].lower():
-        # before MariaDB 10.2.19 and 10.3.11, "password" and "authentication_string" can differ
-        # when using mysql_native_password
-        if host:
-            cursor.execute("""select plugin, auth from (
-                select plugin, password as auth from mysql.user where user=%(user)s
-                and host=%(host)s
-                union select plugin, authentication_string as auth from mysql.user where user=%(user)s
-                and host=%(host)s) x group by plugin, auth
-            """, {'user': user, 'host': host})
-        else:
-            cursor.execute("""select plugin, auth from (
-                select plugin, password as auth from mysql.user where user=%(user)s
-                union select plugin, authentication_string as auth from mysql.user where user=%(user)s
-                ) x group by plugin, auth
-            """, {'user': user})
+    # before MariaDB 10.2.19 and 10.3.11, "password" and "authentication_string" can differ
+    # when using mysql_native_password
+    if host:
+        cursor.execute("""select plugin, auth from (
+            select plugin, password as auth from mysql.user where user=%(user)s
+            and host=%(host)s
+            union select plugin, authentication_string as auth from mysql.user where user=%(user)s
+            and host=%(host)s) x group by plugin, auth
+        """, {'user': user, 'host': host})
     else:
-        if host:
-            cursor.execute("""select plugin, authentication_string as auth
-                from mysql.user where user=%(user)s and host=%(host)s
-                group by plugin, authentication_string""", {'user': user, 'host': host})
-        else:
-            cursor.execute("""select plugin, authentication_string as auth
-                from mysql.user where user=%(user)s
-                group by plugin, authentication_string""", {'user': user})
+        cursor.execute("""select plugin, auth from (
+            select plugin, password as auth from mysql.user where user=%(user)s
+            union select plugin, authentication_string as auth from mysql.user where user=%(user)s
+            ) x group by plugin, auth
+        """, {'user': user})
 
     rows = cursor.fetchall()
 
     if len(rows) == 0:
         return []
 
-    # Mysql_info use a DictCursor so we must convert list(dict)
+    # mariadb_info use a DictCursor so we must convert list(dict)
     # to list(tuple) otherwise we get KeyError 0
     if isinstance(rows[0], dict):
         rows = [tuple(row.values()) for row in rows]
@@ -163,7 +210,7 @@ def get_existing_authentication(cursor, user, host=None):
     existing_auth_list = []
 
     # 'plugin_auth_string' contains the hash string.
-    # Removed from mysql_info output in c.mysql 4.0.0
+    # Removed from mariadb_info output in c.mysql 4.0.0
     # See https://github.com/ansible-collections/ansible.mysql/pull/629
     for r in rows:
         existing_auth_list.append({
@@ -174,24 +221,43 @@ def get_existing_authentication(cursor, user, host=None):
     return existing_auth_list
 
 
+def _get_plugin_auth_clause(plugin, plugin_hash_string, plugin_auth_string, salt):
+    """Return the expected stored auth string, SQL clause, and clause arguments."""
+    if plugin_hash_string:
+        return plugin_hash_string, " AS %s", (plugin_hash_string,)
+
+    if not plugin_auth_string:
+        return None, "", ()
+
+    if salt:
+        expected_auth_string = mysql_sha256_password_hash(password=plugin_auth_string, salt=salt)
+        # MariaDB does not accept the MySQL hex literal (AS 0x...), so pass
+        # the hash as a bound string parameter.
+        return expected_auth_string, " AS %s", (expected_auth_string,)
+
+    if plugin == 'pam':
+        auth_clause = " USING %s"
+    elif plugin in ('ed25519', 'parsec'):
+        auth_clause = " USING PASSWORD(%s)"
+    else:
+        auth_clause = " BY %s"
+
+    return plugin_auth_string, auth_clause, (plugin_auth_string,)
+
+
 def user_add(cursor, user, host, host_all, password, encrypted,
              plugin, plugin_hash_string, plugin_auth_string, salt, new_priv,
-             attributes, tls_requires, reuse_existing_password, module,
+             tls_requires, reuse_existing_password, module,
              password_expire, password_expire_interval, locked=False):
-    # If attributes are set, perform a sanity check to ensure server supports user attributes before creating user
-    if attributes and not get_attribute_support(cursor):
-        module.fail_json(msg="user attributes were specified but the server does not support user attributes")
-
     # we cannot create users without a proper hostname
     if host_all:
-        return {'changed': False, 'password_changed': False, 'attributes': attributes}
+        return {'changed': False, 'password_changed': False}
 
     if module.check_mode:
-        return {'changed': True, 'password_changed': None, 'attributes': attributes}
+        return {'changed': True, 'password_changed': None}
 
     # Determine what user management method server uses
-    impl = get_user_implementation(cursor)
-    old_user_mgmt = impl.use_old_user_mgmt(cursor)
+    old_user_mgmt = use_old_user_mgmt(cursor)
 
     mogrify = do_not_mogrify_requires if old_user_mgmt else mogrify_requires
 
@@ -201,12 +267,12 @@ def user_add(cursor, user, host, host_all, password, encrypted,
         existing_auth = get_existing_authentication(cursor, user)
         if existing_auth:
             if len(existing_auth) != 1:
-                module.warn("An account with the username %s has a different "
+                module.warn(f"An account with the username {user} has a different "
                             "password than the others existing accounts. Thus "
                             "on_new_username can't decide which password to "
                             "reuse so it will use your provided password "
                             "instead. If no password is provided, the account "
-                            "will have an empty password!" % user)
+                            "will have an empty password!")
                 used_existing_password = False
             else:
                 plugin_hash_string = existing_auth[0]['plugin_hash_string']
@@ -214,44 +280,18 @@ def user_add(cursor, user, host, host_all, password, encrypted,
                 used_existing_password = True
                 plugin = existing_auth[0]['plugin']  # What if plugin differ?
     if password and encrypted:
-        if impl.supports_identified_by_password(cursor):
-            query_with_args = "CREATE USER %s@%s IDENTIFIED BY PASSWORD %s", (user, host, password)
-        elif impl.server_supports_mysql_native_password(cursor):
-            query_with_args = "CREATE USER %s@%s IDENTIFIED WITH mysql_native_password AS %s", (user, host, password)
-        else:
-            # MySQL 9.7.0+: encrypted hashes are mysql_native_password format, unusable.
-            module.fail_json(msg="The 'encrypted' option is not supported on MySQL 9.7.0+ "
-                                 "because the mysql_native_password plugin has been removed. "
-                                 "Use a plaintext password instead.")
+        query_with_args = "CREATE USER %s@%s IDENTIFIED BY PASSWORD %s", (user, host, password)
     elif password and not encrypted:
-        # MySQL 9.7.0+: SHA1() and mysql_native_password were removed;
-        # let the server hash with caching_sha2_password via IDENTIFIED BY.
-        if old_user_mgmt or not impl.server_supports_mysql_native_password(cursor):
+        if old_user_mgmt:
             query_with_args = "CREATE USER %s@%s IDENTIFIED BY %s", (user, host, password)
         else:
-            cursor.execute("SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))", (password,))
-            encrypted_password = cursor.fetchone()[0]
+            encrypted_password = _get_native_password_hash(cursor, password, old_user_mgmt=False)
             query_with_args = "CREATE USER %s@%s IDENTIFIED WITH mysql_native_password AS %s", (user, host, encrypted_password)
-    elif plugin and plugin_hash_string:
-        query_with_args = "CREATE USER %s@%s IDENTIFIED WITH %s AS %s", (user, host, plugin, plugin_hash_string)
-    elif plugin and plugin_auth_string:
-        # Mysql and MariaDB differ in naming pam plugin and Syntax to set it
-        if plugin == 'pam':  # Used by MariaDB which requires the USING keyword, not BY
-            query_with_args = "CREATE USER %s@%s IDENTIFIED WITH %s USING %s", (user, host, plugin, plugin_auth_string)
-        elif plugin in ['ed25519', 'parsec']:  # Used by MariaDB which requires the USING keyword, not BY
-            query_with_args = "CREATE USER %s@%s IDENTIFIED WITH %s USING PASSWORD(%s)", (user, host, plugin, plugin_auth_string)
-        elif salt:
-            if plugin in ['caching_sha2_password', 'sha256_password']:
-                generated_hash_string = mysql_sha256_password_hash(password=plugin_auth_string, salt=salt)
-            else:
-                module.fail_json(msg="salt not handled for %s authentication plugin" % plugin)
-            # MariaDB does not accept the MySQL hex literal (AS 0x...),
-            # so pass the hash as a quoted string.
-            query_with_args = "CREATE USER %s@%s IDENTIFIED WITH %s AS %s", (user, host, plugin, generated_hash_string)
-        else:
-            query_with_args = "CREATE USER %s@%s IDENTIFIED WITH %s BY %s", (user, host, plugin, plugin_auth_string)
     elif plugin:
-        query_with_args = "CREATE USER %s@%s IDENTIFIED WITH %s", (user, host, plugin)
+        auth_clause, auth_args = _get_plugin_auth_clause(
+            plugin, plugin_hash_string, plugin_auth_string, salt)[1:]
+        query_with_args = ("CREATE USER %s@%s IDENTIFIED WITH %s" + auth_clause,
+                           (user, host, plugin) + auth_args)
     else:
         query_with_args = "CREATE USER %s@%s", (user, host)
 
@@ -259,7 +299,7 @@ def user_add(cursor, user, host, host_all, password, encrypted,
     cursor.execute(*mogrify(*query_with_args_and_tls_requires))
 
     if password_expire:
-        if not impl.server_supports_password_expire(cursor):
+        if not server_supports_password_expire(cursor):
             module.fail_json(msg="The server version does not match the requirements "
                              "for password_expire parameter. See module's documentation.")
         set_password_expire(cursor, user, host, password_expire, password_expire_interval)
@@ -270,39 +310,119 @@ def user_add(cursor, user, host, host_all, password, encrypted,
     if tls_requires is not None:
         privileges_grant(cursor, user, host, "*.*", get_grants(cursor, user, host), tls_requires)
 
-    final_attributes = None
-
-    if attributes:
-        cursor.execute("ALTER USER %s@%s ATTRIBUTE %s", (user, host, json.dumps(attributes)))
-        final_attributes = attributes_get(cursor, user, host)
-
     if locked:
         cursor.execute("ALTER USER %s@%s ACCOUNT LOCK", (user, host))
 
-    return {'changed': True, 'password_changed': not used_existing_password, 'attributes': final_attributes}
+    return {'changed': True, 'password_changed': not used_existing_password}
+
+
+def _get_native_password_hash(cursor, password, old_user_mgmt):
+    if old_user_mgmt:
+        cursor.execute("SELECT PASSWORD(%s)", (password,))
+    else:
+        cursor.execute("SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))", (password,))
+    return cursor.fetchone()[0]
 
 
 def is_hash(password):
-    ishash = False
-    if len(password) == 41 and password[0] == '*':
-        if frozenset(password[1:]).issubset(string.hexdigits):
-            ishash = True
-    return ishash
+    return (len(password) == 41 and password[0] == '*' and
+            frozenset(password[1:]).issubset(string.hexdigits))
+
+
+def _privileges_mod(cursor, user, host, new_priv, append_privs, subtract_privs,
+                    tls_requires, check_mode, role=False, grant_option=False):
+    """Reconcile privileges and return change status, message, and grant-option state."""
+    changed = False
+    msg = None
+
+    curr_priv = privileges_get(cursor, user, host, role)
+
+    # If the user has privileges on a db.table that doesn't appear at all in
+    # the new specification, then revoke all privileges on it.
+    if not append_privs and not subtract_privs:
+        for db_table, priv in curr_priv.items():
+            # If the user has the GRANT OPTION on a db.table, revoke it first.
+            if "GRANT" in priv:
+                grant_option = True
+            if db_table not in new_priv and user != "root" and "PROXY" not in priv:
+                msg = "Privileges updated"
+                if not check_mode:
+                    privileges_revoke(cursor, user, host, db_table, priv, grant_option, role)
+                changed = True
+
+    # If the user doesn't currently have any privileges on a db.table, then
+    # we can perform a straight grant operation.
+    if not subtract_privs:
+        for db_table, priv in new_priv.items():
+            if db_table not in curr_priv:
+                msg = "New privileges granted"
+                if not check_mode:
+                    privileges_grant(cursor, user, host, db_table, priv, tls_requires, role)
+                changed = True
+
+    # If the db.table specification exists in both the user's current privileges
+    # and in the new privileges, then we need to see if there's a difference.
+    db_table_intersect = set(new_priv.keys()) & set(curr_priv.keys())
+    for db_table in db_table_intersect:
+
+        grant_privs = []
+        revoke_privs = []
+        if append_privs:
+            # When appending privileges, only missing privileges need to be granted. Nothing is revoked.
+            grant_privs = list(set(new_priv[db_table]) - set(curr_priv[db_table]))
+        elif subtract_privs:
+            # When subtracting privileges, revoke only the intersection of requested and current privileges.
+            # No privileges are granted.
+            revoke_privs = list(set(new_priv[db_table]) & set(curr_priv[db_table]))
+        else:
+            # When replacing (neither append_privs nor subtract_privs), grant all missing privileges
+            # and revoke existing privileges that were not requested...
+            grant_privs = list(set(new_priv[db_table]) - set(curr_priv[db_table]))
+            revoke_privs = list(set(curr_priv[db_table]) - set(new_priv[db_table]))
+
+            # ... avoiding pointless revocations when ALL are granted
+            if 'ALL' in grant_privs or 'ALL PRIVILEGES' in grant_privs:
+                revoke_privs = list(set(['GRANT', 'PROXY']).intersection(set(revoke_privs)))
+
+            # Only revoke grant option if it exists and absence is requested
+            #
+            # For more details
+            # https://github.com/ansible-collections/ansible.mysql/issues/77#issuecomment-1209693807
+            grant_option = 'GRANT' in revoke_privs and 'GRANT' not in grant_privs
+
+        if grant_privs == ['GRANT']:
+            # USAGE grants no privileges, it is only needed because 'WITH GRANT OPTION' cannot stand alone
+            grant_privs.append('USAGE')
+
+        if len(grant_privs) + len(revoke_privs) > 0:
+            msg = f"Privileges updated: granted {grant_privs}, revoked {revoke_privs}"
+            if not check_mode:
+                if len(revoke_privs) > 0:
+                    privileges_revoke(cursor, user, host, db_table, revoke_privs, grant_option, role)
+                if len(grant_privs) > 0:
+                    privileges_grant(cursor, user, host, db_table, grant_privs, tls_requires, role)
+            else:
+                changed = True
+
+    # after privilege manipulation, compare privileges from before and now
+    after_priv = privileges_get(cursor, user, host, role)
+    changed = changed or (curr_priv != after_priv)
+
+    return changed, msg, grant_option
 
 
 def user_mod(cursor, user, host, host_all, password, encrypted,
              plugin, plugin_hash_string, plugin_auth_string, salt, new_priv,
-             append_privs, subtract_privs, attributes, tls_requires, module,
-             password_expire, password_expire_interval, locked=None, role=False, maria_role=False):
+             append_privs, subtract_privs, tls_requires, module,
+             password_expire, password_expire_interval, locked=None):
     changed = False
     msg = "User unchanged"
     grant_option = False
 
     # Determine what user management method server uses
-    impl = get_user_implementation(cursor)
-    old_user_mgmt = impl.use_old_user_mgmt(cursor)
+    old_user_mgmt = use_old_user_mgmt(cursor)
 
-    if host_all and not role:
+    if host_all:
         hostnames = user_get_hostnames(cursor, user)
     else:
         hostnames = [host]
@@ -310,93 +430,41 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
     password_changed = False
     for host in hostnames:
         # Handle clear text and hashed passwords.
-        if not role:
-            if bool(password):
-                if not impl.server_supports_mysql_native_password(cursor):
-                    # MySQL 9.7.0+: mysql_native_password and SHA1() are removed.
-                    # We cannot compare password hashes (caching_sha2_password
-                    # uses a random salt), so always update the password.
-                    if encrypted:
-                        module.fail_json(msg="The 'encrypted' option is not supported by your database server "
-                                             "version because the mysql_native_password plugin has been removed. "
-                                             "Use a plaintext password instead.")
-                    password_changed = True
-                    msg = "Password updated"
-                    if not module.check_mode:
-                        cursor.execute("ALTER USER %s@%s IDENTIFIED BY %s", (user, host, password))
-                    changed = True
-                else:
-                    # Get a list of valid columns in mysql.user table to check if Password and/or authentication_string exist
-                    cursor.execute("""
-                        SELECT COLUMN_NAME FROM information_schema.COLUMNS
-                        WHERE TABLE_SCHEMA = 'mysql' AND TABLE_NAME = 'user' AND COLUMN_NAME IN ('Password', 'authentication_string')
-                        ORDER BY COLUMN_NAME DESC LIMIT 1
-                    """)
-                    colA = cursor.fetchone()
+        if password:
+            # Select hash from either Password or authentication_string, depending on which one is filled.
+            cursor.execute("""
+                SELECT COALESCE(NULLIF(Password, ''), NULLIF(authentication_string, ''))
+                FROM mysql.user WHERE user = %s AND host = %s
+            """, (user, host))
+            current_pass_hash = cursor.fetchone()[0]
+            if isinstance(current_pass_hash, bytes):
+                current_pass_hash = current_pass_hash.decode('ascii')
 
-                    cursor.execute("""
-                        SELECT COLUMN_NAME FROM information_schema.COLUMNS
-                        WHERE TABLE_SCHEMA = 'mysql' AND TABLE_NAME = 'user' AND COLUMN_NAME IN ('Password', 'authentication_string')
-                        ORDER BY COLUMN_NAME ASC  LIMIT 1
-                    """)
-                    colB = cursor.fetchone()
+            if encrypted:
+                encrypted_password = password
+                if not is_hash(encrypted_password):
+                    module.fail_json(msg="encrypted was specified however it does not appear to be a valid hash expecting: *SHA1(SHA1(your_password))")
+            else:
+                encrypted_password = _get_native_password_hash(cursor, password, old_user_mgmt)
 
-                    # Select hash from either Password or authentication_string, depending which one exists and/or is filled
-                    cursor.execute("""
-                        SELECT COALESCE(
-                                CASE WHEN %s = '' THEN NULL ELSE %s END,
-                                CASE WHEN %s = '' THEN NULL ELSE %s END
-                            )
-                        FROM mysql.user WHERE user = %%s AND host = %%s
-                        """ % (colA[0], colA[0], colB[0], colB[0]), (user, host))
-                    current_pass_hash = cursor.fetchone()[0]
-                    if isinstance(current_pass_hash, bytes):
-                        current_pass_hash = current_pass_hash.decode('ascii')
-
-                    if encrypted:
-                        encrypted_password = password
-                        if not is_hash(encrypted_password):
-                            module.fail_json(msg="encrypted was specified however it does not appear to be a valid hash expecting: *SHA1(SHA1(your_password))")
+            if current_pass_hash != encrypted_password:
+                password_changed = True
+                msg = "Password updated"
+                if not module.check_mode:
+                    if old_user_mgmt:
+                        cursor.execute("SET PASSWORD FOR %s@%s = %s", (user, host, encrypted_password))
+                        msg = "Password updated (old style)"
                     else:
-                        if old_user_mgmt:
-                            cursor.execute("SELECT PASSWORD(%s)", (password,))
-                        else:
-                            cursor.execute("SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))", (password,))
-                        encrypted_password = cursor.fetchone()[0]
-
-                    if current_pass_hash != encrypted_password:
-                        password_changed = True
-                        msg = "Password updated"
-                        if not module.check_mode:
-                            if old_user_mgmt:
-                                cursor.execute("SET PASSWORD FOR %s@%s = %s", (user, host, encrypted_password))
-                                msg = "Password updated (old style)"
-                            else:
-                                try:
-                                    cursor.execute("ALTER USER %s@%s IDENTIFIED WITH mysql_native_password AS %s", (user, host, encrypted_password))
-                                    msg = "Password updated (new style)"
-                                except (mysql_driver.Error) as e:
-                                    # https://stackoverflow.com/questions/51600000/authentication-string-of-root-user-on-mysql
-                                    # Replacing empty root password with new authentication mechanisms fails with error 1396
-                                    if e.args[0] == 1396:
-                                        cursor.execute(
-                                            "UPDATE mysql.user SET plugin = %s, authentication_string = %s, Password = '' WHERE User = %s AND Host = %s",
-                                            ('mysql_native_password', encrypted_password, user, host)
-                                        )
-                                        cursor.execute("FLUSH PRIVILEGES")
-                                        msg = "Password forced update"
-                                    else:
-                                        raise e
-                        changed = True
+                        cursor.execute("ALTER USER %s@%s IDENTIFIED WITH mysql_native_password AS %s", (user, host, encrypted_password))
+                        msg = "Password updated (new style)"
+                changed = True
 
         # Handle password expiration
-        if bool(password_expire):
-            if not impl.server_supports_password_expire(cursor):
+        if password_expire:
+            if not server_supports_password_expire(cursor):
                 module.fail_json(msg="The server version does not match the requirements "
                                      "for password_expire parameter. See module's documentation.")
-            update = False
-            mariadb_role = True if "implementations.mariadb." in str(impl.__name__) else False
-            current_password_policy = get_password_expiration_policy(cursor, user, host, maria_role=mariadb_role)
+            current_password_policy = get_password_expiration_policy(cursor, user, host)
             password_expired = is_password_expired(cursor, user, host)
             # Check if changes needed to be applied.
             if not ((current_password_policy == -1 and password_expire == "default") or
@@ -404,183 +472,41 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
                     (current_password_policy == password_expire_interval and password_expire == "interval") or
                     (password_expire == 'now' and password_expired)):
 
-                update = True
-
                 if not module.check_mode:
                     set_password_expire(cursor, user, host, password_expire, password_expire_interval)
                     password_changed = True
                     changed = True
 
         # Handle plugin authentication
-        if plugin and not role:
+        if plugin:
             cursor.execute("SELECT plugin, authentication_string FROM mysql.user "
                            "WHERE user = %s AND host = %s", (user, host))
-            current_plugin = cursor.fetchone()
+            current_plugin, current_auth_string = cursor.fetchone()
+            expected_auth_string, auth_clause, auth_args = _get_plugin_auth_clause(
+                plugin, plugin_hash_string, plugin_auth_string, salt)
 
-            update = False
-
-            if current_plugin[0] != plugin:
-                update = True
-
-            if plugin_hash_string and current_plugin[1] != plugin_hash_string:
-                update = True
-
-            if salt:
-                if plugin in ['caching_sha2_password', 'sha256_password']:
-                    if current_plugin[1] != mysql_sha256_password_hash(password=plugin_auth_string, salt=salt):
-                        update = True
-            elif plugin_auth_string and current_plugin[1] != plugin_auth_string:
-                # this case can cause more updates than expected,
-                # as plugin can hash auth_string in any way it wants
-                # and there's no way to figure it out for
-                # a check, so I prefer to update more often than never
-                update = True
+            # Without a fixed salt, a plugin may hash the cleartext auth string
+            # differently on every update, making an exact comparison impossible.
+            update = (current_plugin != plugin or
+                      (expected_auth_string is not None and current_auth_string != expected_auth_string))
 
             if update:
-                query_with_args = None
-                if plugin_hash_string:
-                    query_with_args = "ALTER USER %s@%s IDENTIFIED WITH %s AS %s", (user, host, plugin, plugin_hash_string)
-                elif plugin_auth_string:
-                    # Mysql and MariaDB differ in naming pam plugin and syntax to set it
-                    if plugin == 'pam':
-                        query_with_args = "ALTER USER %s@%s IDENTIFIED WITH %s USING %s", (user, host, plugin, plugin_auth_string)
-                    elif plugin == 'ed25519':
-                        query_with_args = "ALTER USER %s@%s IDENTIFIED WITH %s USING PASSWORD(%s)", (user, host, plugin, plugin_auth_string)
-                    elif salt:
-                        if plugin in ['caching_sha2_password', 'sha256_password']:
-                            generated_hash_string = mysql_sha256_password_hash(password=plugin_auth_string, salt=salt)
-                        else:
-                            module.fail_json(msg="salt not handled for %s authentication plugin" % plugin)
-                        # MariaDB does not accept the MySQL hex literal (AS 0x...),
-                        # so pass the hash as a quoted string.
-                        query_with_args = "ALTER USER %s@%s IDENTIFIED WITH %s AS %s", (user, host, plugin, generated_hash_string)
-                    else:
-                        query_with_args = "ALTER USER %s@%s IDENTIFIED WITH %s BY %s", (user, host, plugin, plugin_auth_string)
-                else:
-                    query_with_args = "ALTER USER %s@%s IDENTIFIED WITH %s", (user, host, plugin)
-
                 if not module.check_mode:
-                    cursor.execute(*query_with_args)
+                    cursor.execute("ALTER USER %s@%s IDENTIFIED WITH %s" + auth_clause,
+                                   (user, host, plugin) + auth_args)
                 password_changed = True
                 changed = True
 
         # Handle privileges
         if new_priv is not None:
-            curr_priv = privileges_get(cursor, user, host, maria_role)
+            privileges_changed, privileges_msg, grant_option = _privileges_mod(
+                cursor, user, host, new_priv, append_privs, subtract_privs,
+                tls_requires, module.check_mode, grant_option=grant_option)
+            changed = changed or privileges_changed
+            if privileges_msg is not None:
+                msg = privileges_msg
 
-            # If the user has privileges on a db.table that doesn't appear at all in
-            # the new specification, then revoke all privileges on it.
-            if not append_privs and not subtract_privs:
-                for db_table, priv in curr_priv.items():
-                    # If the user has the GRANT OPTION on a db.table, revoke it first.
-                    if "GRANT" in priv:
-                        grant_option = True
-                    if db_table not in new_priv:
-                        if user != "root" and "PROXY" not in priv:
-                            msg = "Privileges updated"
-                            if not module.check_mode:
-                                privileges_revoke(cursor, user, host, db_table, priv, grant_option, maria_role)
-                            changed = True
-
-            # If the user doesn't currently have any privileges on a db.table, then
-            # we can perform a straight grant operation.
-            if not subtract_privs:
-                for db_table, priv in new_priv.items():
-                    if db_table not in curr_priv:
-                        msg = "New privileges granted"
-                        if not module.check_mode:
-                            privileges_grant(cursor, user, host, db_table, priv, tls_requires, maria_role)
-                        changed = True
-
-            # If the db.table specification exists in both the user's current privileges
-            # and in the new privileges, then we need to see if there's a difference.
-            db_table_intersect = set(new_priv.keys()) & set(curr_priv.keys())
-            for db_table in db_table_intersect:
-
-                grant_privs = []
-                revoke_privs = []
-                if append_privs:
-                    # When appending privileges, only missing privileges need to be granted. Nothing is revoked.
-                    grant_privs = list(set(new_priv[db_table]) - set(curr_priv[db_table]))
-                elif subtract_privs:
-                    # When subtracting privileges, revoke only the intersection of requested and current privileges.
-                    # No privileges are granted.
-                    revoke_privs = list(set(new_priv[db_table]) & set(curr_priv[db_table]))
-                else:
-                    # When replacing (neither append_privs nor subtract_privs), grant all missing privileges
-                    # and revoke existing privileges that were not requested...
-                    grant_privs = list(set(new_priv[db_table]) - set(curr_priv[db_table]))
-                    revoke_privs = list(set(curr_priv[db_table]) - set(new_priv[db_table]))
-
-                    # ... avoiding pointless revocations when ALL are granted
-                    if 'ALL' in grant_privs or 'ALL PRIVILEGES' in grant_privs:
-                        revoke_privs = list(set(['GRANT', 'PROXY']).intersection(set(revoke_privs)))
-
-                    # Only revoke grant option if it exists and absence is requested
-                    #
-                    # For more details
-                    # https://github.com/ansible-collections/ansible.mysql/issues/77#issuecomment-1209693807
-                    grant_option = 'GRANT' in revoke_privs and 'GRANT' not in grant_privs
-
-                if grant_privs == ['GRANT']:
-                    # USAGE grants no privileges, it is only needed because 'WITH GRANT OPTION' cannot stand alone
-                    grant_privs.append('USAGE')
-
-                if len(grant_privs) + len(revoke_privs) > 0:
-                    msg = "Privileges updated: granted %s, revoked %s" % (grant_privs, revoke_privs)
-                    if not module.check_mode:
-                        if len(revoke_privs) > 0:
-                            privileges_revoke(cursor, user, host, db_table, revoke_privs, grant_option, maria_role)
-                        if len(grant_privs) > 0:
-                            privileges_grant(cursor, user, host, db_table, grant_privs, tls_requires, maria_role)
-                    else:
-                        changed = True
-
-            # after privilege manipulation, compare privileges from before and now
-            after_priv = privileges_get(cursor, user, host, maria_role)
-            changed = changed or (curr_priv != after_priv)
-
-        # Handle attributes
-        attribute_support = get_attribute_support(cursor)
-        final_attributes = {}
-
-        if attributes:
-            if not attribute_support:
-                module.fail_json(msg="user attributes were specified but the server does not support user attributes")
-            else:
-                current_attributes = attributes_get(cursor, user, host)
-
-                if current_attributes is None:
-                    current_attributes = {}
-
-                attributes_to_change = {}
-
-                for key, value in attributes.items():
-                    if key not in current_attributes or current_attributes[key] != value:
-                        attributes_to_change[key] = value
-
-                if attributes_to_change:
-                    msg = "Attributes updated: %s" % (", ".join(["%s: %s" % (key, value) for key, value in attributes_to_change.items()]))
-
-                    # Calculate final attributes by re-running attributes_get when not in check mode, and merge dictionaries when in check mode
-                    if not module.check_mode:
-                        cursor.execute("ALTER USER %s@%s ATTRIBUTE %s", (user, host, json.dumps(attributes_to_change)))
-                        final_attributes = attributes_get(cursor, user, host)
-                    else:
-                        # Final if statements excludes items whose values are None in attributes_to_change, i.e. attributes that will be deleted
-                        final_attributes = {k: v for d in (current_attributes, attributes_to_change) for k, v in d.items() if k not in attributes_to_change or
-                                            attributes_to_change[k] is not None}
-
-                        # Convert empty dict to None per return value requirements
-                        final_attributes = final_attributes if final_attributes else None
-                    changed = True
-                else:
-                    final_attributes = current_attributes
-        else:
-            if attribute_support:
-                final_attributes = attributes_get(cursor, user, host)
-
-        if not role and locked is not None and user_is_locked(cursor, user, host) != locked:
+        if locked is not None and user_is_locked(cursor, user, host) != locked:
             if not module.check_mode:
                 if locked:
                     cursor.execute("ALTER USER %s@%s ACCOUNT LOCK", (user, host))
@@ -596,11 +522,8 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
 
             changed = True
 
-        if role:
-            continue
-
         # Handle TLS requirements
-        current_requires = sanitize_requires(impl.get_tls_requires(cursor, user, host))
+        current_requires = sanitize_requires(get_tls_requires(cursor, user, host))
         if current_requires != tls_requires:
             msg = "TLS requires updated"
             if not module.check_mode:
@@ -619,7 +542,7 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
                 cursor.execute(*query_with_args)
             changed = True
 
-    return {'changed': changed, 'msg': msg, 'password_changed': password_changed, 'attributes': final_attributes}
+    return {'changed': changed, 'msg': msg, 'password_changed': password_changed}
 
 
 def user_delete(cursor, user, host, host_all, check_mode):
@@ -643,18 +566,13 @@ def user_delete(cursor, user, host, host_all, check_mode):
 def user_get_hostnames(cursor, user):
     cursor.execute("SELECT Host FROM mysql.user WHERE user = %s", (user,))
     hostnames_raw = cursor.fetchall()
-    hostnames = []
-
-    for hostname_raw in hostnames_raw:
-        hostnames.append(hostname_raw[0])
-
-    return hostnames
+    return [hostname_raw[0] for hostname_raw in hostnames_raw]
 
 
-def privileges_get(cursor, user, host, maria_role=False):
-    """ MySQL doesn't have a better method of getting privileges aside from the
+def privileges_get(cursor, user, host, role=False):
+    """ MariaDB doesn't have a better method of getting privileges aside from the
     SHOW GRANTS query syntax, which requires us to then parse the returned string.
-    Here's an example of the string that is returned from MySQL:
+    Here's an example of the string that is returned from MariaDB:
 
      GRANT USAGE ON *.* TO 'user'@'localhost' IDENTIFIED BY 'pass';
 
@@ -662,10 +580,10 @@ def privileges_get(cursor, user, host, maria_role=False):
     The dictionary format is the same as that returned by privileges_unpack() below.
     """
     output = {}
-    if not maria_role:
-        cursor.execute("SHOW GRANTS FOR %s@%s", (user, host))
-    else:
+    if role:
         cursor.execute("SHOW GRANTS FOR %s", (user,))
+    else:
+        cursor.execute("SHOW GRANTS FOR %s@%s", (user, host))
     grants = cursor.fetchall()
 
     def pick(x):
@@ -676,15 +594,15 @@ def privileges_get(cursor, user, host, maria_role=False):
 
     for grant in grants:
 
-        # Mysql_info use a DictCursor so we must convert back to a list
+        # mariadb_info use a DictCursor so we must convert back to a list
         # otherwise we get KeyError 0
         if isinstance(grant, dict):
             grant = list(grant.values())
 
-        if not maria_role:
-            res = re.match("""GRANT (.+) ON (.+) TO (['`"]).*\\3@(['`"]).*\\4( IDENTIFIED BY PASSWORD (['`"]).+\\6)? ?(.*)""", grant[0])
-        else:
+        if role:
             res = re.match("""GRANT (.+) ON (.+) TO .*""", grant[0])
+        else:
+            res = re.match("""GRANT (.+) ON (.+) TO (['`"]).*\\3@(['`"]).*\\4( IDENTIFIED BY PASSWORD (['`"]).+\\6)? ?(.*)""", grant[0])
 
         if res is None:
             # If a user has roles or a default role assigned,
@@ -693,17 +611,19 @@ def privileges_get(cursor, user, host, maria_role=False):
             # or
             # SET DEFAULT ROLE `admin`@`%` FOR `user1`@`localhost`
             # which will result None as res value.
-            # As we use the mysql_role module to manipulate roles
+            # The same applies to roles granted to a role, for example
+            # GRANT `role1` TO `role2`
+            # As we use the mariadb_role module to manipulate roles
             # we just ignore such privs below:
             res = re.match(
                 """GRANT (.+) TO (['`"]).*|SET DEFAULT ROLE (.+) FOR (['`"]).*""",
                 grant[0]
             )
 
-            if not maria_role and res:
+            if res:
                 continue
 
-            raise InvalidPrivsError('unable to parse the MySQL grant string: %s' % grant[0])
+            raise InvalidPrivsError(f'unable to parse the MySQL grant string: {grant[0]}')
 
         privileges = res.group(1).split(",")
         privileges = [pick(x.strip()) for x in privileges]
@@ -715,9 +635,8 @@ def privileges_get(cursor, user, host, maria_role=False):
         # Determine if there's a case similar to the above:
         privileges = normalize_col_grants(privileges)
 
-        if not maria_role:
-            if "WITH GRANT OPTION" in res.group(7):
-                privileges.append('GRANT')
+        if not role and "WITH GRANT OPTION" in res.group(7):
+            privileges.append('GRANT')
         db = res.group(2)
         output.setdefault(db, []).extend(privileges)
     return output
@@ -728,7 +647,7 @@ def normalize_col_grants(privileges):
 
     Make ['SELECT (A, B)', 'INSERT (A, B)', 'DETELE']
     from ['SELECT (A', 'B)', 'INSERT (B', 'A)', 'DELETE'].
-    See unit tests in tests/unit/plugins/modules/test_mysql_user.py
+    See unit tests in tests/unit/plugins/modules/test_mariadb_user.py
     """
     for grant in ('SELECT', 'UPDATE', 'INSERT', 'REFERENCES'):
         start, end = has_grant_on_col(privileges, grant)
@@ -797,15 +716,15 @@ def handle_grant_on_col(privileges, start, end):
 def sort_column_order(statement):
     """Sort column order in grants like SELECT (colA, colB, ...).
 
-    MySQL changes columns order like below:
+    MariaDB changes columns order like below:
     ---------------------------------------
-    mysql> GRANT SELECT (testColA, testColB), INSERT ON `testDb`.`testTable` TO 'testUser'@'localhost';
+    mariadb> GRANT SELECT (testColA, testColB), INSERT ON `testDb`.`testTable` TO 'testUser'@'localhost';
     Query OK, 0 rows affected (0.04 sec)
 
-    mysql> flush privileges;
+    mariadb> flush privileges;
     Query OK, 0 rows affected (0.00 sec)
 
-    mysql> SHOW GRANTS FOR testUser@localhost;
+    mariadb> SHOW GRANTS FOR testUser@localhost;
     +---------------------------------------------------------------------------------------------+
     | Grants for testUser@localhost                                                               |
     +---------------------------------------------------------------------------------------------+
@@ -846,7 +765,7 @@ def privileges_unpack(priv, mode, column_case_sensitive, ensure_usage=True):
      mydb.*:INSERT,UPDATE/anotherdb.*:SELECT/yetanother.*:ALL
 
     The privilege USAGE stands for no privileges, so we add that in on *.* if it's
-    not specified in the string, as MySQL will always provide this by default.
+    not specified in the string, as MariaDB will always provide this by default.
     """
     if mode == 'ANSI':
         quote = '"'
@@ -894,59 +813,60 @@ def privileges_unpack(priv, mode, column_case_sensitive, ensure_usage=True):
     return output
 
 
-def privileges_revoke(cursor, user, host, db_table, priv, grant_option, maria_role=False):
-    # Escape '%' since mysql db.execute() uses a format string
+def privileges_revoke(cursor, user, host, db_table, priv, grant_option, role=False):
+    # Escape '%' since mariadb db.execute() uses a format string
     db_table = db_table.replace('%', '%%')
     if grant_option:
         query = ["REVOKE GRANT OPTION ON %s" % db_table]
-        if not maria_role:
-            query.append("FROM %s@%s")
-        else:
+        if role:
             query.append("FROM %s")
+            params = (user,)
+        else:
+            query.append("FROM %s@%s")
+            params = (user, host)
 
         query = ' '.join(query)
-        cursor.execute(query, (user, host))
+        cursor.execute(query, params)
     priv_string = ",".join([p for p in priv if p not in ('GRANT', )])
 
     if priv_string != "" and not (grant_option and priv_string == "USAGE"):
         query = ["REVOKE %s ON %s" % (priv_string, db_table)]
 
-        if not maria_role:
-            query.append("FROM %s@%s")
-            params = (user, host)
-        else:
+        if role:
             query.append("FROM %s")
             params = (user,)
+        else:
+            query.append("FROM %s@%s")
+            params = (user, host)
 
         query = ' '.join(query)
         cursor.execute(query, params)
     cursor.execute("FLUSH PRIVILEGES")
 
 
-def privileges_grant(cursor, user, host, db_table, priv, tls_requires, maria_role=False):
-    # Escape '%' since mysql db.execute uses a format string and the
+def privileges_grant(cursor, user, host, db_table, priv, tls_requires, role=False):
+    # Escape '%' since mariadb db.execute uses a format string and the
     # specification of db and table often use a % (SQL wildcard)
     db_table = db_table.replace('%', '%%')
     priv_string = ",".join([p for p in priv if p not in ('GRANT', )])
     query = ["GRANT %s ON %s" % (priv_string, db_table)]
 
-    # MySQL and MariaDB don't store roles in the user table the same manner:
+    # MariaDB don't store roles in the user table the same manner:
     # select user, host from mysql.user;
-    # +------------------+-----------+
-    # | user             | host      |
-    # +------------------+-----------+
-    # | role_foo         | %         | <- MySQL
-    # | role_foo         |           | <- MariaDB
-    # +------------------+-----------+
-    if not maria_role:
+    # +----------+-----------+
+    # | user     | host      |
+    # +----------+-----------+
+    # | foo      | %         | <- User
+    # | foo      |           | <- Role
+    # +----------+-----------+
+    if role:
+        query.append("TO %s")
+        params = (user,)
+    else:
         query.append("TO %s@%s")
         params = (user, host)
-    else:
-        query.append("TO %s")
-        params = (user)
 
-    impl = get_user_implementation(cursor)
-    if tls_requires and impl.use_old_user_mgmt(cursor):
+    if tls_requires and use_old_user_mgmt(cursor):
         query, params = mogrify_requires(" ".join(query), params, tls_requires)
         query = [query]
     if 'GRANT' in priv:
@@ -958,9 +878,10 @@ def privileges_grant(cursor, user, host, db_table, priv, tls_requires, maria_rol
 
     try:
         cursor.execute(query, params)
-    except (mysql_driver.ProgrammingError, mysql_driver.OperationalError, mysql_driver.InternalError) as e:
-        raise InvalidPrivsError("Error granting privileges, invalid priv string: %s , params: %s, query: %s ,"
-                                " exception: %s." % (priv_string, str(params), query, str(e)))
+    except (driver.ProgrammingError, driver.OperationalError, driver.InternalError) as e:
+        raise InvalidPrivsError("Error granting privileges, invalid priv string: "
+                                f"{priv_string} , params: {str(params)}, query: {query} ,"
+                                f" exception: {str(e)}.")
 
 
 def convert_priv_dict_to_str(priv):
@@ -996,7 +917,7 @@ def get_resource_limits(cursor, user, host):
     cursor.execute(query, (user, host))
     res = cursor.fetchone()
 
-    # Mysql_info use a DictCursor so we must convert back to a list
+    # mariadb_info use a DictCursor so we must convert back to a list
     # otherwise we get KeyError 0
     if isinstance(res, dict):
         res = list(res.values())
@@ -1011,24 +932,16 @@ def get_resource_limits(cursor, user, host):
         'MAX_USER_CONNECTIONS': res[3],
     }
 
-    cursor.execute("SELECT VERSION()")
-    srv_type = cursor.fetchone()
-    # Mysql_info use a DictCursor so we must convert back to a list
+    query = ('SELECT max_statement_time AS MAX_STATEMENT_TIME '
+             'FROM mysql.user WHERE User = %s AND Host = %s')
+    cursor.execute(query, (user, host))
+    res_max_statement_time = cursor.fetchone()
+
+    # mariadb_info use a DictCursor so we must convert back to a list
     # otherwise we get KeyError 0
-    if isinstance(srv_type, dict):
-        srv_type = list(srv_type.values())
-
-    if 'mariadb' in srv_type[0].lower():
-        query = ('SELECT max_statement_time AS MAX_STATEMENT_TIME '
-                 'FROM mysql.user WHERE User = %s AND Host = %s')
-        cursor.execute(query, (user, host))
-        res_max_statement_time = cursor.fetchone()
-
-        # Mysql_info use a DictCursor so we must convert back to a list
-        # otherwise we get KeyError 0
-        if isinstance(res_max_statement_time, dict):
-            res_max_statement_time = list(res_max_statement_time.values())
-        current_limits['MAX_STATEMENT_TIME'] = res_max_statement_time[0]
+    if isinstance(res_max_statement_time, dict):
+        res_max_statement_time = list(res_max_statement_time.values())
+    current_limits['MAX_STATEMENT_TIME'] = res_max_statement_time[0]
 
     return current_limits
 
@@ -1082,15 +995,9 @@ def limit_resources(module, cursor, user, host, resource_limits, check_mode):
 
     Returns: True, if changed, False otherwise.
     """
-    impl = get_user_implementation(cursor)
-    if not impl.server_supports_alter_user(cursor):
+    if not server_supports_alter_user(cursor):
         module.fail_json(msg="The server version does not match the requirements "
                              "for resource_limits parameter. See module's documentation.")
-
-    cursor.execute("SELECT VERSION()")
-    if 'mariadb' not in cursor.fetchone()[0].lower():
-        if 'MAX_STATEMENT_TIME' in resource_limits:
-            module.fail_json(msg="MAX_STATEMENT_TIME resource limit is only supported by MariaDB.")
 
     current_limits = get_resource_limits(cursor, user, host)
 
@@ -1099,7 +1006,7 @@ def limit_resources(module, cursor, user, host, resource_limits, check_mode):
     if not needs_to_change:
         return False
 
-    if needs_to_change and check_mode:
+    if check_mode:
         return True
 
     # If not check_mode
@@ -1135,25 +1042,20 @@ def set_password_expire(cursor, user, host, password_expire, password_expire_int
     cursor.execute("ALTER USER %s@%s " + statement, (user, host))
 
 
-def get_password_expiration_policy(cursor, user, host, maria_role=False):
+def get_password_expiration_policy(cursor, user, host):
     """Function to get password policy for user.
 
     Args:
         cursor (cursor): DB driver cursor object.
         user (str): User name.
         host (str): User hostname.
-        maria_role (bool, optional): mariadb or mysql. Defaults to False.
 
     Returns:
         policy (int): Current users password policy.
     """
-    if not maria_role:
-        statement = "SELECT IFNULL(password_lifetime, -1) FROM mysql.user \
-            WHERE User = %s AND Host = %s", (user, host)
-    else:
-        statement = "SELECT IFNULL(JSON_EXTRACT(Priv, '$.password_lifetime'), -1) AS password_lifetime \
-            FROM mysql.global_priv \
-            WHERE User = %s AND Host = %s", (user, host)
+    statement = "SELECT IFNULL(JSON_EXTRACT(Priv, '$.password_lifetime'), -1) AS password_lifetime \
+        FROM mysql.global_priv \
+        WHERE User = %s AND Host = %s", (user, host)
     cursor.execute(*statement)
     policy = cursor.fetchone()[0]
     return int(policy)
@@ -1177,52 +1079,3 @@ def is_password_expired(cursor, user, host):
     if str(expired) == "Y":
         return True
     return False
-
-
-def get_attribute_support(cursor):
-    """Checks if the MySQL server supports user attributes.
-
-    Args:
-        cursor (cursor): DB driver cursor object.
-    Returns:
-        True if attributes are supported, False if they are not.
-    """
-    try:
-        # information_schema.tables does not hold the tables within information_schema itself
-        cursor.execute("SELECT attribute FROM INFORMATION_SCHEMA.USER_ATTRIBUTES LIMIT 0")
-        cursor.fetchone()
-    except mysql_driver.Error:
-        return False
-
-    return True
-
-
-def attributes_get(cursor, user, host):
-    """Get attributes for a given user.
-
-    Args:
-        cursor (cursor): DB driver cursor object.
-        user (str): User name.
-        host (str): User host name.
-
-    Returns:
-        None if the user does not exist or the user has no attributes set, otherwise a dict of attributes set on the user
-    """
-    cursor.execute("SELECT attribute FROM INFORMATION_SCHEMA.USER_ATTRIBUTES WHERE user = %s AND host = %s", (user, host))
-
-    r = cursor.fetchone()
-    # convert JSON string stored in row into a dict - mysql enforces that user_attributes entires are in JSON format
-    j = json.loads(r[0]) if r and r[0] else None
-
-    # if the attributes dict is empty, return None instead
-    return j if j else None
-
-
-def get_user_implementation(cursor):
-    db_engine = get_server_implementation(cursor)
-    if db_engine == 'mariadb':
-        from ansible_collections.ansible.mariadb.plugins.module_utils.implementations.mariadb import user as mariauser
-        return mariauser
-    else:
-        from ansible_collections.ansible.mariadb.plugins.module_utils.implementations.mysql import user as mysqluser
-        return mysqluser

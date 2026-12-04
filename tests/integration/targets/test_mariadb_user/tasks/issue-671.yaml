@@ -3,10 +3,10 @@
 # backticks will be used instead of double quotes to quote functions or procedures name.
 # As a consequence, mariadb_user and mariadb_roles will always report "changed" for functions
 # and procedures no matter the privileges are granted or not.
-# Workaround for the mysql bug 116953 is removing ANSI_QUOTES from the module's session 
-# sql_mode. But because issue 671, ANSI_QUOTES is always got from GLOBAL sql_mode, thus 
-# this workaround can't work. Even without the Mysql bug, because sql_mode in session 
-# precedes GLOBAL sql_mode. we should check for sql_mode in session variable instead of 
+# Workaround for the mysql bug 116953 is removing ANSI_QUOTES from the module's session
+# sql_mode. But because issue 671, ANSI_QUOTES is always got from GLOBAL sql_mode, thus
+# this workaround can't work. Even without the Mysql bug, because sql_mode in session
+# precedes GLOBAL sql_mode. we should check for sql_mode in session variable instead of
 # the GLOBAL one.
 - vars:
     mariadb_parameters: &mariadb_params
@@ -43,14 +43,13 @@
     - name: Issue-671| Assert sql_mode_orig
       ansible.builtin.assert:
         that:
-          - sql_mode_orig.query_result[0][0].sql_mode != None  
+          - sql_mode_orig.query_result[0][0].sql_mode != None
 
     - name: Issue-671| enable sql_mode ANSI_QUOTES
       ansible.mariadb.mariadb_variables:
         <<: *mariadb_params
         variable: sql_mode
         value: '{{ sql_mode_orig.query_result[0][0].sql_mode }},ANSI_QUOTES'
-        mode: "{% if db_engine == 'mariadb' %}global{% else %}persist{% endif %}"
 
     - name: Issue-671| Copy SQL scripts to remote
       ansible.builtin.copy:
@@ -102,7 +101,6 @@
         <<: *mariadb_params
         variable: sql_mode
         value: '{{ sql_mode_orig.query_result[0][0].sql_mode }}'
-        mode: "{% if db_engine == 'mariadb' %}global{% else %}persist{% endif %}"
 
     - name: Issue-671| Teardown user_name_2
       ansible.builtin.include_tasks:
