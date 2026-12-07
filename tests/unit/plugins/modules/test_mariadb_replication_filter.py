@@ -391,12 +391,12 @@ def test_get_filter_values_reads_global_variables_without_connection_name():
     _require_module()
 
     cursor = CursorStub([
-        [('app,reporting',)],
-        [('',)],
-        [('app.orders',)],
-        [('',)],
-        [('reporting.sales_%',)],
-        [('',)],
+        [{'Value': 'app,reporting'}],
+        [{'Value': ''}],
+        [{'Value': 'app.orders'}],
+        [{'Value': ''}],
+        [{'Value': 'reporting.sales_%'}],
+        [{'Value': ''}],
     ])
 
     assert get_filter_values(ModuleStub(), cursor, '10.11.0-MariaDB') == {

@@ -70,47 +70,45 @@ def get_tls_requires(cursor, user, host):
     cursor.execute(query, (user, host))
     res = cursor.fetchone()
 
-    # mariadb_info use a DictCursor so we must convert back to a list
-    # otherwise we get KeyError 0
-    if isinstance(res, dict):
-        res = list(res.values())
-
-    # When user don't require SSL, res value is: ('', '', '', '')
-    if not any(res):
+    if res is None:
         return None
 
-    if res[0] == 'ANY':
+    # When user don't require SSL, res values are: ('', '', '', '')
+    if not any(res.values()):
+        return None
+
+    if res['ssl_type'] == 'ANY':
         tls_requires['SSL'] = None
 
-    if res[0] == 'X509':
+    if res['ssl_type'] == 'X509':
         tls_requires['X509'] = None
 
-    if res[1]:
-        tls_requires['CIPHER'] = res[1]
+    if res['ssl_cipher']:
+        tls_requires['CIPHER'] = res['ssl_cipher']
 
-    if res[2]:
-        tls_requires['ISSUER'] = res[2]
+    if res['x509_issuer']:
+        tls_requires['ISSUER'] = res['x509_issuer']
 
-    if res[3]:
-        tls_requires['SUBJECT'] = res[3]
+    if res['x509_subject']:
+        tls_requires['SUBJECT'] = res['x509_subject']
     return tls_requires
 
 
 def get_mode(cursor):
-    cursor.execute('SELECT @@sql_mode')
+    cursor.execute('SELECT @@sql_mode AS sql_mode')
     result = cursor.fetchone()
-    mode_str = result[0]
+    mode_str = result['sql_mode']
     return 'ANSI' if 'ANSI' in mode_str else 'NOTANSI'
 
 
 def user_exists(cursor, user, host, host_all):
     if host_all:
-        cursor.execute("SELECT count(*) FROM mysql.user WHERE user = %s", (user,))
+        cursor.execute("SELECT count(*) AS count FROM mysql.user WHERE user = %s", (user,))
     else:
-        cursor.execute("SELECT count(*) FROM mysql.user WHERE user = %s AND host = %s", (user, host))
+        cursor.execute("SELECT count(*) AS count FROM mysql.user WHERE user = %s AND host = %s", (user, host))
 
     count = cursor.fetchone()
-    return count[0] > 0
+    return count['count'] > 0
 
 
 def user_is_locked(cursor, user, host):
@@ -120,16 +118,10 @@ def user_is_locked(cursor, user, host):
     result = cursor.fetchone()
 
     # ACCOUNT LOCK does not have to be the last option in the CREATE USER query.
-    # Need to handle both DictCursor and non-DictCursor
-    if isinstance(result, tuple):
-        if result[0].find('ACCOUNT LOCK') > 0:
-            return True
-    elif isinstance(result, dict):
-        for res in result.values():
-            if res.find('ACCOUNT LOCK') > 0:
-                return True
-
-    return False
+    # SHOW CREATE USER returns a single column with a statement-dependent name, e.g.
+    # "CREATE USER for 'user'@'host'", so take the first (only) value.
+    create_user_statement = next(iter(result.values()))
+    return 'ACCOUNT LOCK' in create_user_statement
 
 
 def sanitize_requires(tls_requires):
@@ -169,9 +161,12 @@ def do_not_mogrify_requires(query, params, tls_requires):
 
 def get_grants(cursor, user, host):
     cursor.execute("SHOW GRANTS FOR %s@%s", (user, host))
-    grants_line = list(filter(lambda x: "ON *.*" in x[0], cursor.fetchall()))[0]
+    # SHOW GRANTS returns a single column with a statement-dependent name, e.g.
+    # "Grants for user@host", so take the first (only) value of each row.
+    grants_rows = [next(iter(row.values())) for row in cursor.fetchall()]
+    grants_line = list(filter(lambda x: "ON *.*" in x, grants_rows))[0]
     pattern = r"(?<=\bGRANT\b)(.*?)(?=(?:\bON\b))"
-    grants = re.search(pattern, grants_line[0]).group().strip()
+    grants = re.search(pattern, grants_line).group().strip()
     return grants.split(", ")
 
 
@@ -202,11 +197,6 @@ def get_existing_authentication(cursor, user, host=None):
     if len(rows) == 0:
         return []
 
-    # mariadb_info use a DictCursor so we must convert list(dict)
-    # to list(tuple) otherwise we get KeyError 0
-    if isinstance(rows[0], dict):
-        rows = [tuple(row.values()) for row in rows]
-
     existing_auth_list = []
 
     # 'plugin_auth_string' contains the hash string.
@@ -214,9 +204,9 @@ def get_existing_authentication(cursor, user, host=None):
     # See https://github.com/ansible-collections/ansible.mysql/pull/629
     for r in rows:
         existing_auth_list.append({
-            'plugin': r[0],
-            'plugin_auth_string': r[1],
-            'plugin_hash_string': r[1]})
+            'plugin': r['plugin'],
+            'plugin_auth_string': r['auth'],
+            'plugin_hash_string': r['auth']})
 
     return existing_auth_list
 
@@ -317,10 +307,10 @@ def user_add(cursor, user, host, host_all, password, encrypted,
 
 def _get_native_password_hash(cursor, password, old_user_mgmt):
     if old_user_mgmt:
-        cursor.execute("SELECT PASSWORD(%s)", (password,))
+        cursor.execute("SELECT PASSWORD(%s) AS password", (password,))
     else:
-        cursor.execute("SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))", (password,))
-    return cursor.fetchone()[0]
+        cursor.execute("SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s))))) AS password", (password,))
+    return cursor.fetchone()['password']
 
 
 def is_hash(password):
@@ -432,10 +422,10 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
         if password:
             # Select hash from either Password or authentication_string, depending on which one is filled.
             cursor.execute("""
-                SELECT COALESCE(NULLIF(Password, ''), NULLIF(authentication_string, ''))
+                SELECT COALESCE(NULLIF(Password, ''), NULLIF(authentication_string, '')) AS current_password
                 FROM mysql.user WHERE user = %s AND host = %s
             """, (user, host))
-            current_pass_hash = cursor.fetchone()[0]
+            current_pass_hash = cursor.fetchone()['current_password']
             if isinstance(current_pass_hash, bytes):
                 current_pass_hash = current_pass_hash.decode('ascii')
 
@@ -480,7 +470,9 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
         if plugin:
             cursor.execute("SELECT plugin, authentication_string FROM mysql.user "
                            "WHERE user = %s AND host = %s", (user, host))
-            current_plugin, current_auth_string = cursor.fetchone()
+            row = cursor.fetchone()
+            current_plugin = row['plugin']
+            current_auth_string = row['authentication_string']
             expected_auth_string, auth_clause, auth_args = _get_plugin_auth_clause(
                 plugin, plugin_hash_string, plugin_auth_string, salt)
 
@@ -565,7 +557,7 @@ def user_delete(cursor, user, host, host_all, check_mode):
 def user_get_hostnames(cursor, user):
     cursor.execute("SELECT Host FROM mysql.user WHERE user = %s", (user,))
     hostnames_raw = cursor.fetchall()
-    return [hostname_raw[0] for hostname_raw in hostnames_raw]
+    return [hostname_raw['Host'] for hostname_raw in hostnames_raw]
 
 
 def privileges_get(cursor, user, host, role=False):
@@ -593,15 +585,14 @@ def privileges_get(cursor, user, host, role=False):
 
     for grant in grants:
 
-        # mariadb_info use a DictCursor so we must convert back to a list
-        # otherwise we get KeyError 0
-        if isinstance(grant, dict):
-            grant = list(grant.values())
+        # SHOW GRANTS returns a single column with a statement-dependent name, e.g.
+        # "Grants for user@host", so take the first (only) value of each row.
+        grant = next(iter(grant.values()))
 
         if role:
-            res = re.match("""GRANT (.+) ON (.+) TO .*""", grant[0])
+            res = re.match("""GRANT (.+) ON (.+) TO .*""", grant)
         else:
-            res = re.match("""GRANT (.+) ON (.+) TO (['`"]).*\\3@(['`"]).*\\4( IDENTIFIED BY PASSWORD (['`"]).+\\6)? ?(.*)""", grant[0])
+            res = re.match("""GRANT (.+) ON (.+) TO (['`"]).*\\3@(['`"]).*\\4( IDENTIFIED BY PASSWORD (['`"]).+\\6)? ?(.*)""", grant)
 
         if res is None:
             # If a user has roles or a default role assigned,
@@ -616,13 +607,13 @@ def privileges_get(cursor, user, host, role=False):
             # we just ignore such privs below:
             res = re.match(
                 """GRANT (.+) TO (['`"]).*|SET DEFAULT ROLE (.+) FOR (['`"]).*""",
-                grant[0]
+                grant
             )
 
             if res:
                 continue
 
-            raise InvalidPrivsError(f'unable to parse the MySQL grant string: {grant[0]}')
+            raise InvalidPrivsError(f'unable to parse the MySQL grant string: {grant}')
 
         privileges = res.group(1).split(",")
         privileges = [pick(x.strip()) for x in privileges]
@@ -916,31 +907,21 @@ def get_resource_limits(cursor, user, host):
     cursor.execute(query, (user, host))
     res = cursor.fetchone()
 
-    # mariadb_info use a DictCursor so we must convert back to a list
-    # otherwise we get KeyError 0
-    if isinstance(res, dict):
-        res = list(res.values())
-
-    if not res:
+    if res is None:
         return None
 
     current_limits = {
-        'MAX_QUERIES_PER_HOUR': res[0],
-        'MAX_UPDATES_PER_HOUR': res[1],
-        'MAX_CONNECTIONS_PER_HOUR': res[2],
-        'MAX_USER_CONNECTIONS': res[3],
+        'MAX_QUERIES_PER_HOUR': res['MAX_QUERIES_PER_HOUR'],
+        'MAX_UPDATES_PER_HOUR': res['MAX_UPDATES_PER_HOUR'],
+        'MAX_CONNECTIONS_PER_HOUR': res['MAX_CONNECTIONS_PER_HOUR'],
+        'MAX_USER_CONNECTIONS': res['MAX_USER_CONNECTIONS'],
     }
 
     query = ('SELECT max_statement_time AS MAX_STATEMENT_TIME '
              'FROM mysql.user WHERE User = %s AND Host = %s')
     cursor.execute(query, (user, host))
     res_max_statement_time = cursor.fetchone()
-
-    # mariadb_info use a DictCursor so we must convert back to a list
-    # otherwise we get KeyError 0
-    if isinstance(res_max_statement_time, dict):
-        res_max_statement_time = list(res_max_statement_time.values())
-    current_limits['MAX_STATEMENT_TIME'] = res_max_statement_time[0]
+    current_limits['MAX_STATEMENT_TIME'] = res_max_statement_time['MAX_STATEMENT_TIME']
 
     return current_limits
 
@@ -1056,7 +1037,7 @@ def get_password_expiration_policy(cursor, user, host):
         FROM mysql.global_priv \
         WHERE User = %s AND Host = %s", (user, host)
     cursor.execute(*statement)
-    policy = cursor.fetchone()[0]
+    policy = cursor.fetchone()['password_lifetime']
     return int(policy)
 
 
@@ -1074,7 +1055,7 @@ def is_password_expired(cursor, user, host):
     statement = "SELECT password_expired FROM mysql.user \
             WHERE User = %s AND Host = %s", (user, host)
     cursor.execute(*statement)
-    expired = cursor.fetchone()[0]
+    expired = cursor.fetchone()['password_expired']
     if str(expired) == "Y":
         return True
     return False

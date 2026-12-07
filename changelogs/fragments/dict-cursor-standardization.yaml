@@ -1,0 +1,2 @@
+minor_changes:
+  - Standardized internal database access on dictionary cursors (DictCursor) for all modules. Internal helpers now access query result fields by column name instead of position, and the ``cursor_class`` argument of the internal ``connect()`` helper was removed (https://github.com/ansible-collections/ansible.mariadb/issues/57). Externally visible module behavior is unchanged.

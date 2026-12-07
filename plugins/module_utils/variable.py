@@ -37,7 +37,8 @@ def typedvalue(value):
 def get_variable(cursor, variable):
     cursor.execute("SHOW GLOBAL VARIABLES WHERE Variable_name = %s", (variable,))
     rows = cursor.fetchall()
-    return rows[0][1] if len(rows) == 1 else None
+    # SHOW GLOBAL VARIABLES returns rows with 'Variable_name' and 'Value' columns.
+    return rows[0]['Value'] if len(rows) == 1 else None
 
 
 def set_variable(cursor, variable, value):

@@ -62,7 +62,7 @@ def test_typedvalue_raises_type_error_for_none():
 
 def test_get_variable_returns_matching_value():
     cursor = MagicMock()
-    cursor.fetchall.return_value = [('max_connections', '100')]
+    cursor.fetchall.return_value = [{'Variable_name': 'max_connections', 'Value': '100'}]
 
     assert get_variable(cursor, 'max_connections') == '100'
     cursor.execute.assert_called_once_with(
@@ -71,7 +71,13 @@ def test_get_variable_returns_matching_value():
     )
 
 
-@pytest.mark.parametrize('rows', [[], [('max_connections', '100'), ('max_connections', '200')]])
+@pytest.mark.parametrize('rows', [
+    [],
+    [
+        {'Variable_name': 'max_connections', 'Value': '100'},
+        {'Variable_name': 'max_connections', 'Value': '200'},
+    ],
+])
 def test_get_variable_returns_none_without_exactly_one_match(rows):
     cursor = MagicMock()
     cursor.fetchall.return_value = rows

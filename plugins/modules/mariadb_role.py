@@ -357,7 +357,7 @@ def normalize_users(module, users):
 def get_users(cursor):
     """Get users and roles as a set of (username, hostname) tuples."""
     cursor.execute('SELECT User, Host FROM mysql.user')
-    return set(cursor.fetchall())
+    return {(row['User'], row['Host']) for row in cursor.fetchall()}
 
 
 def check_users_in_db(module, users, existing_users):
@@ -382,7 +382,7 @@ def role_exists(name):
     Returns:
         tuple: (query_string, tuple_containing_parameters).
     """
-    return "SELECT count(*) FROM mysql.user WHERE user = %s AND is_role  = 'Y'", (name,)
+    return "SELECT count(*) AS count FROM mysql.user WHERE user = %s AND is_role  = 'Y'", (name,)
 
 
 def role_grant(name, user):
@@ -473,7 +473,8 @@ class Role():
                  "WHERE Role = %s and Admin_option = 'Y'")
 
         self.cursor.execute(query, (self.name,))
-        return self.cursor.fetchone()
+        row = self.cursor.fetchone()
+        return row['User'], row['Host']
 
     def __set_admin(self, admin):
         """Set an admin of a role.
@@ -502,7 +503,7 @@ class Role():
             bool: True if the role exists, False if it does not.
         """
         self.cursor.execute(*role_exists(self.name))
-        return self.cursor.fetchone()[0] > 0
+        return self.cursor.fetchone()['count'] > 0
 
     def add(self, users, privs, check_mode=False, admin=False):
         """Add a role.
@@ -684,7 +685,7 @@ class Role():
             set: Members.
         """
         self.cursor.execute('select user, host from mysql.roles_mapping where role = %s', (self.name,))
-        return set(self.cursor.fetchall())
+        return {(row['user'], row['host']) for row in self.cursor.fetchall()}
 
 
 def main():

@@ -9,15 +9,15 @@ from ..utils import dummy_cursor_class
 
 
 @pytest.mark.parametrize(
-    'cursor_return_version,cursor_return_type',
+    'cursor_return_version',
     [
-        ('10.5.0-mariadb', 'dict'),
-        ('10.5.1-mariadb', 'list'),
+        '10.5.0-mariadb',
+        '10.5.1-mariadb',
     ]
 )
-def test_get_server_version(cursor_return_version, cursor_return_type):
+def test_get_server_version(cursor_return_version):
     """
-    Test that server versions are handled properly by get_server_version() whether they're returned as a list or dict.
+    Test that server versions are handled properly by get_server_version().
     """
-    cursor = dummy_cursor_class(cursor_return_version, cursor_return_type)
+    cursor = dummy_cursor_class(cursor_return_version)
     assert get_server_version(cursor) == cursor_return_version
