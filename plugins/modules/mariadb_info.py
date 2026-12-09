@@ -311,8 +311,8 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.command_resolver i
     CommandResolver
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
-    connect,
     common_argument_spec,
+    connect,
     driver,
     driver_fail_msg,
     get_connector_name,

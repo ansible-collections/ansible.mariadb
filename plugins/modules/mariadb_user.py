@@ -112,12 +112,6 @@ options:
     type: str
     choices: [ absent, present ]
     default: present
-  check_implicit_admin:
-    description:
-      - Check if mysql allows login as root/nopassword before trying supplied credentials.
-      - If success, passed I(login_user)/I(login_password) will be ignored.
-    type: bool
-    default: false
   update_password:
     description:
       - C(always) will update passwords if they differ. This affects I(password) and the combination of I(plugin), I(plugin_hash_string), I(plugin_auth_string).
@@ -468,7 +462,6 @@ def main():
         append_privs={'type': 'bool', 'default': False},
         subtract_privs={'type': 'bool', 'default': False},
         attributes={'type': 'dict', 'removed_in_version': '8.0.0', 'removed_from_collection': 'ansible.mariadb'},
-        check_implicit_admin={'type': 'bool', 'default': False},
         update_password={'type': 'str', 'default': 'always', 'choices': ['always', 'on_create', 'on_new_username'], 'no_log': False},
         sql_log_bin={'type': 'bool', 'default': True},
         plugin={'default': None, 'type': 'str'},
@@ -498,7 +491,6 @@ def main():
     state = module.params["state"]
     priv = module.params["priv"]
     tls_requires = sanitize_requires(module.params["tls_requires"])
-    check_implicit_admin = module.params["check_implicit_admin"]
     connect_timeout = module.params["connect_timeout"]
     config_file = module.params["config_file"]
     append_privs = module.params["append_privs"]
@@ -548,18 +540,11 @@ def main():
     if attributes:
         module.warn("The 'attributes' option is not supported by MariaDB and is ignored.")
 
-    cursor = None
     try:
-        if check_implicit_admin:
-            try:
-                cursor, db_conn = connect(module, "root", "", config_file, ssl_cert, ssl_key, ssl_ca, db,
-                                          connect_timeout=connect_timeout, check_hostname=check_hostname, autocommit=True)
-            except Exception:
-                pass
-
-        if not cursor:
-            cursor, db_conn = connect(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
-                                      connect_timeout=connect_timeout, check_hostname=check_hostname, autocommit=True)
+        cursor, db_conn = connect(module, login_user, login_password, config_file,
+                                  ssl_cert, ssl_key, ssl_ca, db,
+                                  connect_timeout=connect_timeout, check_hostname=check_hostname,
+                                  autocommit=True)
     except Exception as e:
         fail_msg = (
             "unable to connect to database, check login_user and "

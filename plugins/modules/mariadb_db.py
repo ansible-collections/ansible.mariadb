@@ -135,13 +135,6 @@ options:
     type: bool
     default: false
     version_added: '0.1.0'
-  check_implicit_admin:
-    description:
-      - Check if MariaDB allows login as root/nopassword before trying supplied credentials.
-      - If success, passed I(login_user)/I(login_password) will be ignored.
-    type: bool
-    default: false
-    version_added: '0.1.0'
   config_overrides_defaults:
     description:
       - If C(yes), connection parameters from I(config_file) will override the default
@@ -639,7 +632,6 @@ def main():
         use_shell=dict(type='bool', default=False),
         unsafe_login_password=dict(type='bool', default=False, no_log=True),
         restrict_config_file=dict(type='bool', default=False),
-        check_implicit_admin=dict(type='bool', default=False),
         config_overrides_defaults=dict(type='bool', default=False),
         chdir=dict(type='path'),
         pipefail=dict(type='bool', default=True),
@@ -716,20 +708,10 @@ def main():
         if db == ['all']:
             module.fail_json(msg="name is not allowed to equal 'all' unless state equals import, or dump.")
     try:
-        cursor = None
-        if check_implicit_admin:
-            try:
-                cursor, db_conn = connect(module, 'root', '', config_file, ssl_cert, ssl_key, ssl_ca,
-                                                  connect_timeout=connect_timeout, check_hostname=check_hostname,
-                                                  config_overrides_defaults=config_overrides_defaults)
-            except Exception as e:
-                check_implicit_admin = False
-                pass
-
-        if not cursor:
-            cursor, db_conn = connect(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca,
-                                      connect_timeout=connect_timeout, config_overrides_defaults=config_overrides_defaults,
-                                      check_hostname=check_hostname)
+        cursor, db_conn = connect(module, login_user, login_password, config_file,
+                                  ssl_cert, ssl_key, ssl_ca,
+                                  connect_timeout=connect_timeout, check_hostname=check_hostname,
+                                  config_overrides_defaults=config_overrides_defaults)
     except Exception as e:
         if os.path.exists(config_file):
             module.fail_json(msg="unable to connect to database, check login_user and login_password are correct or %s has the credentials. "

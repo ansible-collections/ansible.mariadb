@@ -100,13 +100,6 @@ options:
     choices: [ absent, present ]
     default: present
 
-  check_implicit_admin:
-    description:
-      - Check if MariaDB allows login as root/nopassword before trying supplied credentials.
-      - If success, passed I(login_user)/I(login_password) will be ignored.
-    type: bool
-    default: false
-
   members_must_exist:
     description:
       - When C(yes), the module fails if any user in I(members) does not exist.
@@ -700,7 +693,6 @@ def main():
         members=dict(type='list', elements='str'),
         append_members=dict(type='bool', default=False),
         detach_members=dict(type='bool', default=False),
-        check_implicit_admin=dict(type='bool', default=False),
         members_must_exist=dict(type='bool', default=True),
         column_case_sensitive=dict(type='bool', default=True),
         sql_log_bin=dict(type='bool', default=True),
@@ -723,7 +715,6 @@ def main():
     state = module.params['state']
     admin = module.params['admin']
     priv = module.params['priv']
-    check_implicit_admin = module.params['check_implicit_admin']
     connect_timeout = module.params['connect_timeout']
     config_file = module.params['config_file']
     append_privs = module.params['append_privs']
@@ -749,25 +740,11 @@ def main():
     if driver is None:
         module.fail_json(msg=driver_fail_msg)
 
-    cursor = None
     try:
-        if check_implicit_admin:
-            try:
-                cursor, db_conn = connect(module, 'root', '', config_file,
-                                          ssl_cert, ssl_key, ssl_ca, db,
-                                          connect_timeout=connect_timeout,
-                                          check_hostname=check_hostname,
-                                          autocommit=True)
-            except Exception:
-                pass
-
-        if not cursor:
-            cursor, db_conn = connect(module, login_user, login_password,
-                                      config_file, ssl_cert, ssl_key,
-                                      ssl_ca, db, connect_timeout=connect_timeout,
-                                      check_hostname=check_hostname,
-                                      autocommit=True)
-
+        cursor, db_conn = connect(module, login_user, login_password, config_file,
+                                  ssl_cert, ssl_key, ssl_ca, db,
+                                  connect_timeout=connect_timeout,
+                                  check_hostname=check_hostname, autocommit=True)
     except Exception as e:
         module.fail_json(msg='unable to connect to database, '
                              'check login_user and login_password '
