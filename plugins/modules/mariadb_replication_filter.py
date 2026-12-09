@@ -323,14 +323,7 @@ def _extract_variable_value(rows):
     if not rows:
         return ''
 
-    row = rows[0]
-    if isinstance(row, dict):
-        return row.get('Value', row.get('VALUE', ''))
-
-    if len(row) == 1:
-        return row[0]
-
-    return row[1]
+    return rows[0].get('Value', '')
 
 
 def apply_filters(module, cursor, server_version, desired_filters, connection_name=''):
@@ -429,7 +422,6 @@ def main():
             ssl_key,
             ssl_ca,
             None,
-            cursor_class='DictCursor',
             connect_timeout=connect_timeout,
             check_hostname=check_hostname,
         )

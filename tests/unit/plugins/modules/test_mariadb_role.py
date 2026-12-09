@@ -36,8 +36,8 @@ module = Module()
 @pytest.mark.parametrize(
     'name,output',
     [
-        ('role0', ("SELECT count(*) FROM mysql.user WHERE user = %s AND is_role  = 'Y'", ('role0',))),
-        ('role1', ("SELECT count(*) FROM mysql.user WHERE user = %s AND is_role  = 'Y'", ('role1',))),
+        ('role0', ("SELECT count(*) AS count FROM mysql.user WHERE user = %s AND is_role  = 'Y'", ('role0',))),
+        ('role1', ("SELECT count(*) AS count FROM mysql.user WHERE user = %s AND is_role  = 'Y'", ('role1',))),
     ]
 )
 def test_role_exists(name, output):
@@ -113,7 +113,7 @@ def test_normalize_users_failing(input_, err_msg):
 
 def test_get_users():
     cursor = Mock()
-    cursor.fetchall.return_value = [('user0', 'localhost')]
+    cursor.fetchall.return_value = [{'User': 'user0', 'Host': 'localhost'}]
 
     assert get_users(cursor) == {('user0', 'localhost')}
     cursor.execute.assert_called_once_with('SELECT User, Host FROM mysql.user')
@@ -135,7 +135,7 @@ def test_filter_existing_users():
 
 def test_role_members_cache_is_updated_after_grant():
     cursor = Mock()
-    cursor.fetchone.return_value = (1,)
+    cursor.fetchone.return_value = {'count': 1}
     cursor.fetchall.return_value = []
     role = Role(module, cursor, 'role0')
 
@@ -146,8 +146,8 @@ def test_role_members_cache_is_updated_after_grant():
 
 def test_role_members_cache_is_updated_after_replacement():
     cursor = Mock()
-    cursor.fetchone.return_value = (1,)
-    cursor.fetchall.return_value = [('old_user', '')]
+    cursor.fetchone.return_value = {'count': 1}
+    cursor.fetchall.return_value = [{'user': 'old_user', 'host': ''}]
     role = Role(module, cursor, 'role0')
 
     role.update_members([('new_user', '')])
@@ -157,7 +157,7 @@ def test_role_members_cache_is_updated_after_replacement():
 
 def test_role_exists_cache_is_updated_after_create_and_drop():
     cursor = Mock()
-    cursor.fetchone.return_value = (0,)
+    cursor.fetchone.return_value = {'count': 0}
     role = Role(module, cursor, 'role0')
 
     role.add([('user0', '')], None)

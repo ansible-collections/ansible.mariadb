@@ -66,13 +66,13 @@ def test_invalid_priv_type_message(priv, expected):
 @pytest.mark.parametrize(
     'old_user_mgmt,expected_query',
     [
-        (True, 'SELECT PASSWORD(%s)'),
-        (False, "SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s)))))"),
+        (True, 'SELECT PASSWORD(%s) AS password'),
+        (False, "SELECT CONCAT('*', UCASE(SHA1(UNHEX(SHA1(%s))))) AS password"),
     ],
 )
 def test_get_native_password_hash(old_user_mgmt, expected_query):
     cursor = MagicMock()
-    cursor.fetchone.return_value = ('*password_hash',)
+    cursor.fetchone.return_value = {'password': '*password_hash'}
 
     assert _get_native_password_hash(cursor, 'secret', old_user_mgmt) == '*password_hash'
     cursor.execute.assert_called_once_with(expected_query, ('secret',))
@@ -238,7 +238,8 @@ def test_privileges_unpack(priv, mode, column_case_sensitive, ensure_usage, expe
 )
 def test_privileges_get_uses_account_syntax(role, grant, expected_query, expected_params, expected_privileges):
     cursor = MagicMock()
-    cursor.fetchall.return_value = [(grant,)]
+    # SHOW GRANTS returns a single column with a statement-dependent name
+    cursor.fetchall.return_value = [{'Grants for user@host': grant}]
 
     assert privileges_get(cursor, 'reader' if role else 'user2', '' if role else 'localhost', role) == expected_privileges
     cursor.execute.assert_called_once_with(expected_query, expected_params)
@@ -321,5 +322,5 @@ def test_privileges_revoke_uses_account_syntax(role, expected_query, expected_pa
 def test_privileges_get_ignores_granted_roles(grants, role, expected):
     """Tests that privileges_get skips roles granted to users and roles."""
     cursor = MagicMock()
-    cursor.fetchall.return_value = [(g,) for g in grants]
+    cursor.fetchall.return_value = [{'Grants for role2': g} for g in grants]
     assert privileges_get(cursor, 'role2', 'localhost', role=role) == expected
