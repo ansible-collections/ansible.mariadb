@@ -139,14 +139,18 @@ pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-
 pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session build-import-check
 ```
 
-Use the meta sessions to run every version:
+`--session` takes exact session names and accepts several per invocation. Session names do not support glob patterns; use `-k` for keyword filtering:
 
 ```bash
-pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity
-pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-units
+# Latest supported version plus devel: the usual local choice
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-sanity-2.22 ansible-test-sanity-devel
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install --session ansible-test-units-2.22 ansible-test-units-devel
+
+# Every sanity or units session (slow, duplicates what CI already covers)
+pipx run noxfile.py --reuse-existing-virtualenvs --no-install -k sanity
 ```
 
-`--reuse-existing-virtualenvs --no-install` is the long form of nox's `-R`. Pipx options such as `--refresh` must come before `noxfile.py`.
+`--reuse-existing-virtualenvs --no-install` is the long form of nox's `-R`. Pipx options such as `--refresh` must come before `noxfile.py`. On the first run, omit those options so nox creates the environments under `.nox/`.
 
 ### Direct ansible-test with a matching environment
 
@@ -181,10 +185,10 @@ Integration tests live under `tests/integration/targets/<module_name>/`. Each ta
 The Makefile starts one primary and two replica containers:
 
 ```bash
-make ansible="stable-2.18" db_engine_version="11.8.7" connector_name="pymysql" connector_version="1.1.1" target="test_mariadb_user"
+make ansible="devel" db_engine_version="11.8.7" connector_name="pymysql" connector_version="1.2.0" target="test_mariadb_user"
 ```
 
-Key options: `db_engine_version`, `connector_name`, `connector_version`, `target`, `keep_containers_alive=1`, `continue_on_errors=1`. See `TESTING.md` for all choices.
+Run a single recent combination locally and let CI cover the matrix. Key options: `db_engine_version`, `connector_name`, `connector_version`, `target`, `keep_containers_alive=1`, `continue_on_errors=1`. See the Makefile options table in `TESTING.md` for all choices.
 
 ### Direct ansible-test path
 
