@@ -350,7 +350,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     driver_fail_msg,
     common_argument_spec,
     get_server_version,
-    implicit_admin_available,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.version import LooseVersion
 from ansible.module_utils.common.text.converters import to_native
@@ -719,12 +718,10 @@ def main():
         else:
             module.fail_json(msg="unable to find %s. Exception message: %s" % (config_file, to_native(e)))
 
-    # The dump and import operations authenticate through command line clients. Only use
-    # root/nopassword for them when the server actually accepts it, otherwise the supplied
-    # credentials are the ones that work.
-    check_implicit_admin = implicit_admin_available(
-        module, config_file, ssl_cert, ssl_key, ssl_ca,
-        connect_timeout=connect_timeout, check_hostname=check_hostname)
+    # The dump and import operations authenticate through command line clients. connect()
+    # set this option to False when root/nopassword fails, so these clients use the same
+    # credentials as the established Python connection without another connection attempt.
+    check_implicit_admin = module.params['check_implicit_admin']
 
     if state in ['absent', 'present'] and not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")

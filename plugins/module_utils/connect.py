@@ -84,27 +84,6 @@ def parse_from_config_file(cnf):
     return cp
 
 
-def implicit_admin_available(module, config_file='', ssl_cert=None, ssl_key=None, ssl_ca=None,
-                             connect_timeout=30, check_hostname=None):
-    """Return whether a root/nopassword login is accepted by the server.
-
-    Only probes the server when the check_implicit_admin option is set. Callers that pass
-    credentials to external command line clients, such as the mariadb_db dump and import
-    operations, use this to decide which credentials those clients get: the server may reject
-    root/nopassword while still accepting the supplied credentials over Python.
-    """
-    if not module.params['check_implicit_admin']:
-        return False
-
-    try:
-        connect_raw(module, 'root', '', config_file, ssl_cert, ssl_key, ssl_ca,
-                    connect_timeout=connect_timeout, check_hostname=check_hostname)
-    except Exception:
-        return False
-
-    return True
-
-
 def connect(module, login_user=None, login_password=None, config_file='', ssl_cert=None,
             ssl_key=None, ssl_ca=None, db=None, connect_timeout=30,
             autocommit=False, config_overrides_defaults=False, check_hostname=None):
@@ -112,7 +91,9 @@ def connect(module, login_user=None, login_password=None, config_file='', ssl_ce
 
     When the check_implicit_admin option is set, a root/nopassword login is tried first.
     That option is intended for local testing, where using a password is impractical; the
-    fallback is only used when the server accepts the root/nopassword login.
+    fallback is only used when the server rejects the root/nopassword login. The option is
+    cleared on fallback so callers can select matching credentials for command line clients
+    without probing the server again.
     """
     if module.params['check_implicit_admin']:
         try:
@@ -121,7 +102,7 @@ def connect(module, login_user=None, login_password=None, config_file='', ssl_ce
                                config_overrides_defaults=config_overrides_defaults,
                                check_hostname=check_hostname)
         except Exception:
-            pass
+            module.params['check_implicit_admin'] = False
 
     return connect_raw(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
                        connect_timeout=connect_timeout, autocommit=autocommit,
