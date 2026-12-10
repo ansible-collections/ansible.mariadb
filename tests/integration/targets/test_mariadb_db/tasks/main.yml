@@ -63,3 +63,6 @@
 
 - name: Check errors from mariadb-dump are seen issue 256
   ansible.builtin.include_tasks: issue_256_mariadb_dump_errors.yml
+
+- name: Check implicit admin authentication
+  ansible.builtin.include_tasks: implicit_admin.yml
