@@ -82,7 +82,7 @@ options:
         account and authentication configuration.
     type: bool
     default: false
-    version_added: '6.1.0'
+    version_added: '7.0.0'
 requirements:
    - PyMySQL (Python 2.7 and Python 3.x)
 notes:
