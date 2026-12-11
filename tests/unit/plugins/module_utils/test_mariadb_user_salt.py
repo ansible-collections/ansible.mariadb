@@ -22,6 +22,12 @@ class RecordingCursor(object):
 class FakeModule(object):
     check_mode = False
 
+    def __init__(self):
+        self.warnings = []
+
+    def warn(self, msg):
+        self.warnings.append(msg)
+
     def fail_json(self, **kwargs):
         raise AssertionError(kwargs)
 
@@ -30,6 +36,7 @@ class FakeModule(object):
 def test_user_add_with_salt_uses_quoted_hash(monkeypatch, plugin):
     """MariaDB rejects 'AS 0x...' hex literals (issue #28); the hash must be a string."""
     monkeypatch.setattr(user_utils, 'use_old_user_mgmt', lambda cursor: False)
+    monkeypatch.setattr(user_utils, 'get_server_version', lambda cursor: '11.8.4-MariaDB')
     cursor = RecordingCursor()
     salt = 'TDwqdanU82d0yNtvaabb'
 
@@ -55,3 +62,36 @@ def test_plugin_auth_clause_binds_salted_hash(plugin):
     assert clause == ' AS %s'
     assert args == (expected,)
     assert expected == mysql_sha256_password_hash(password='secret', salt=salt)
+
+
+@pytest.mark.parametrize('version, supported', [
+    ('10.11.10-MariaDB', False),
+    ('11.4.8-MariaDB-log', False),
+    ('11.4.9-MariaDB', True),
+    ('11.5.2-MariaDB', False),
+    ('11.8.3-MariaDB', False),
+    ('11.8.4-MariaDB-ubu2404', True),
+    ('12.0.2-MariaDB', False),
+    ('12.1.0-MariaDB', True),
+])
+def test_server_supports_caching_sha2_password(monkeypatch, version, supported):
+    monkeypatch.setattr(user_utils, 'get_server_version', lambda cursor: version)
+
+    assert user_utils.server_supports_caching_sha2_password(None) is supported
+
+
+@pytest.mark.parametrize('version, plugin, salt, warned', [
+    ('10.11.10-MariaDB', 'caching_sha2_password', 'TDwqdanU82d0yNtvaabb', True),
+    ('11.8.4-MariaDB', 'caching_sha2_password', 'TDwqdanU82d0yNtvaabb', False),
+    ('10.11.10-MariaDB', 'caching_sha2_password', None, False),
+    ('10.11.10-MariaDB', 'sha256_password', 'TDwqdanU82d0yNtvaabb', False),
+])
+def test_warn_if_salt_unsupported(monkeypatch, version, plugin, salt, warned):
+    monkeypatch.setattr(user_utils, 'get_server_version', lambda cursor: version)
+    module = FakeModule()
+
+    user_utils.warn_if_salt_unsupported(None, module, plugin, salt)
+
+    assert bool(module.warnings) is warned
+    if warned:
+        assert version in module.warnings[0]
