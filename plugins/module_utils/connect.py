@@ -104,10 +104,19 @@ def connect(module, login_user=None, login_password=None, config_file='', ssl_ce
         except Exception:
             module.params['check_implicit_admin'] = False
 
-    return connect_raw(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
-                       connect_timeout=connect_timeout, autocommit=autocommit,
-                       config_overrides_defaults=config_overrides_defaults,
-                       check_hostname=check_hostname)
+    try:
+        return connect_raw(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
+                           connect_timeout=connect_timeout, autocommit=autocommit,
+                           config_overrides_defaults=config_overrides_defaults,
+                           check_hostname=check_hostname)
+    except Exception as e:
+        connector_name = get_connector_name(driver)
+        connector_version = get_connector_version(driver)
+        msg = (f'unable to connect to database using {connector_name} '
+               f'{connector_version}, check ' 'login user and login_password are '
+               f'correct or {module.params["config_file"]} has the credentials. '
+               f'Exception message: {to_native(e)}')
+        return module.fail_json(msg)
 
 
 def connect_raw(module, login_user=None, login_password=None, config_file='', ssl_cert=None,

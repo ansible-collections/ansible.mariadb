@@ -540,18 +540,19 @@ def main():
     if attributes:
         module.warn("The 'attributes' option is not supported by MariaDB and is ignored.")
 
-    try:
-        cursor, db_conn = connect(module, login_user, login_password, config_file,
-                                  ssl_cert, ssl_key, ssl_ca, db,
-                                  connect_timeout=connect_timeout, check_hostname=check_hostname,
-                                  autocommit=True)
-    except Exception as e:
-        fail_msg = (
-            "unable to connect to database, check login_user and "
-            f"login_password are correct or {config_file} has the credentials. "
-            f"Exception message: {to_native(e)}"
-        )
-        return module.fail_json(msg=fail_msg)
+    cursor, db_connection = connect(
+        module,
+        login_user,
+        login_password,
+        config_file,
+        ssl_cert,
+        ssl_key,
+        ssl_ca,
+        db,
+        connect_timeout=connect_timeout,
+        check_hostname=check_hostname,
+        autocommit=True
+    )
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")

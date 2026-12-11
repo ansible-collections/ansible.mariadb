@@ -740,16 +740,19 @@ def main():
     if driver is None:
         module.fail_json(msg=driver_fail_msg)
 
-    try:
-        cursor, db_conn = connect(module, login_user, login_password, config_file,
-                                  ssl_cert, ssl_key, ssl_ca, db,
-                                  connect_timeout=connect_timeout,
-                                  check_hostname=check_hostname, autocommit=True)
-    except Exception as e:
-        module.fail_json(msg='unable to connect to database, '
-                             'check login_user and login_password '
-                             f'are correct or {config_file} has the credentials. '
-                             f'Exception message: {to_native(e)}')
+    cursor, db_connection = connect(
+        module,
+        login_user,
+        login_password,
+        config_file,
+        ssl_cert,
+        ssl_key,
+        ssl_ca,
+        db,
+        connect_timeout=connect_timeout,
+        check_hostname=check_hostname,
+        autocommit=True
+    )
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")

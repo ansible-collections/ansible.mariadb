@@ -375,21 +375,18 @@ def main():
     if driver is None:
         module.fail_json(msg=driver_fail_msg)
 
-    try:
-        cursor, db_conn = connect(
-            module,
-            module.params['login_user'],
-            module.params['login_password'],
-            module.params['config_file'],
-            module.params['client_cert'],
-            module.params['client_key'],
-            module.params['ca_cert'],
-            connect_timeout=module.params['connect_timeout'],
-            check_hostname=module.params['check_hostname'],
-            autocommit=True,
-        )
-    except Exception as e:
-        module.fail_json(msg='unable to connect to database: %s' % to_native(e))
+    cursor, db_connection = connect(
+        module,
+        module.params['login_user'],
+        module.params['login_password'],
+        module.params['config_file'],
+        module.params['client_cert'],
+        module.params['client_key'],
+        module.params['ca_cert'],
+        connect_timeout=module.params['connect_timeout'],
+        check_hostname=module.params['check_hostname'],
+        autocommit=True,
+    )
 
     executor = MySQLPerfSchema(module, cursor)
 

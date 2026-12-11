@@ -87,7 +87,6 @@ queries:
   version_added: '0.1.0'
 '''
 
-import os
 import warnings
 from re import match
 
@@ -146,19 +145,18 @@ def main():
     else:
         warnings.filterwarnings('error', category=driver.Warning)
 
-    try:
-        cursor, _db_conn = connect(module, user, password, config_file, ssl_cert, ssl_key, ssl_ca, db,
-                                   connect_timeout=connect_timeout, check_hostname=check_hostname)
-    except Exception as e:
-        if os.path.exists(config_file):
-            msg = (
-                "unable to connect to database, check login_user and "
-                f"login_password are correct or {config_file} has the credentials. "
-                f"Exception message: {to_native(e)}"
-            )
-            return module.fail_json(msg=msg)
-        else:
-            return module.fail_json(msg=f"unable to find {config_file}. Exception message: {to_native(e)}")
+    cursor, db_connection = connect(
+        module,
+        user,
+        password,
+        config_file,
+        ssl_cert,
+        ssl_key,
+        ssl_ca,
+        db,
+        connect_timeout=connect_timeout,
+        check_hostname=check_hostname
+    )
 
     var_val = get_variable(cursor, var)
     if var_val is None:
