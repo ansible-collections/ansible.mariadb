@@ -215,10 +215,31 @@ In a restricted sandbox, 'sanity yes' may be limited to `git diff --check` plus 
 
 Every integration test target must follow this sequence:
 
-1. Call the module under test → `register: result`
-2. Assert on `result` using `ansible.builtin.assert`
-3. Verify the resulting database state by querying via `ansible.mariadb.mariadb_query` → `register: result` → `ansible.builtin.assert`
-4. Repeat the relevant check in `check_mode: true`
+1. Call the module under test → `register: result`.
+2. Check the result:
+   - For successful calls, use `ansible.builtin.assert` for `changed`, returned values, and other expected behavior.
+   - For expected failures, prefer `failed_when` on the module task. Include error-message checks directly in the condition instead of adding a separate assertion task.
+   - Use `failed_when: false` only when the condition is too complex and a following assertion is clearer, or for best-effort cleanup.
+3. Verify the resulting database state by querying via `ansible.mariadb.mariadb_query` → `register: result` → `ansible.builtin.assert`.
+4. Repeat the relevant check in `check_mode: true`.
+
+Example of an expected failure without a redundant assertion task:
+
+```yaml
+- name: Reject an invalid encoding
+  ansible.mariadb.mariadb_db:
+    name: testdb
+    state: present
+    encoding: notvalid
+  register: result
+  failed_when: >-
+    result is succeeded or
+    'Unknown character set' not in result.msg
+```
+
+Entries in a `failed_when` list are ANDed, so use explicit `or` expressions when any unmet expectation must fail the test.
+
+Example of a successful call and database-state verification:
 
 ```yaml
 - name: Create database in check mode
