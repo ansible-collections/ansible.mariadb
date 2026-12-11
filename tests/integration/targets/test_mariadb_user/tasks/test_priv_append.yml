@@ -110,14 +110,9 @@
         state: present
       check_mode: '{{ enable_check_mode }}'
       register: result
-      ignore_errors: true
-
-    - name: Priv append | Assert that there wasn't a change in privileges if check_mode is set to 'no'
-      assert:
-        that:
-          - result is failed
-          - "'Error granting privileges' in result.msg"
-      when: enable_check_mode == 'no'
+      failed_when: >-
+        enable_check_mode == 'no' and
+        (result is not failed or 'Error granting privileges' not in result.msg)
 
     ##########
     # Clean up

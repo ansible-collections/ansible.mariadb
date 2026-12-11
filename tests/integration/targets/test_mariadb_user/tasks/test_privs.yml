@@ -31,7 +31,7 @@
         <<: *mariadb_params
         name: '{{ db_name }}'
         state: absent
-      ignore_errors: true
+      failed_when: false
 
     # ============================================================
     - name: Privs | Create user with basic select privileges
@@ -91,7 +91,8 @@
         login_port: '{{ mariadb_primary_port }}'
         name: '{{ db_name }}'
         state: present
-      ignore_errors: true
+      register: result
+      failed_when: result is not failed
 
     - name: Privs | Run command to test that database was not created
       command: "{{ mariadb_command }} -e \"show databases like '{{ db_name }}'\""
@@ -259,13 +260,9 @@
         priv: '*.*:INVALID'
         state: present
       register: result
-      ignore_errors: yes
-
-    - name: Privs | Assert that priv did not change
-      assert:
-        that:
-          - result is failed
-          - "'Error granting privileges' in result.msg"
+      failed_when: >-
+        result is not failed
+        or 'Error granting privileges' not in result.msg
 
     - include_tasks: utils/remove_user.yml
       vars:

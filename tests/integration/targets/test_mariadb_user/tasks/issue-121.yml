@@ -21,7 +21,7 @@
         name: '{{ item }}'
         host_all: true
         state: absent
-      ignore_errors: true
+      failed_when: false
       loop:
         - "{{ user_name_1 }}"
         - "{{ user_name_2 }}"
@@ -33,13 +33,9 @@
         password: "{{ user_password_1 }}"
         priv: '*.*:SELECT,CREATE USER,REQUIRESSL,GRANT'
       register: result
-      ignore_errors: true
-
-    - name: Issue-121 | Assert error granting privileges
-      assert:
-        that:
-          - result is failed
-          - result.msg is search('Error granting privileges')
+      failed_when: >-
+        result is not failed
+        or 'Error granting privileges' not in result.msg
 
     - name: >-
         Issue-121 | Create user with both REQUIRESSL privilege and an incompatible
@@ -53,15 +49,9 @@
         tls_requires:
           X509:
       register: result
-      ignore_errors: true
-
-    - name: >-
-        Issue-121 | Assert error granting privileges with incompatible tls_requires
-        option
-      assert:
-        that:
-          - result is failed
-          - result.msg is search('Error granting privileges')
+      failed_when: >-
+        result is not failed
+        or 'Error granting privileges' not in result.msg
 
     - name: Issue-121 | Teardown | Drop MariaDB user
       mariadb_user:

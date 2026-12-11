@@ -137,12 +137,7 @@
         state: present
       check_mode: '{{ enable_check_mode }}'
       register: result
-      ignore_errors: true
-
-    - name: Priv substract | Assert the previous execution failed
-      assert:
-        that:
-          - result is failed
+      failed_when: result is not failed
 
     - name: Priv substract | Run command to show privileges for user (expect privileges in stdout)
       command: "{{ mariadb_command }} -e \"SHOW GRANTS FOR '{{ user_name_4 }}'@'%'\""

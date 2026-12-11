@@ -101,4 +101,4 @@
         name: '{{ user_name_2 }}'
         host_all: true
         state: absent
-      ignore_errors: true
+      failed_when: false
