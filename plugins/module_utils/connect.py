@@ -36,6 +36,7 @@ driver_fail_msg = ('A MariaDB module is required: for Python 2.7 either PyMySQL,
                    'the intended Python version.')
 
 from ansible_collections.ansible.mariadb.plugins.module_utils.database import quote_identifier
+from ansible_collections.ansible.mariadb.plugins.module_utils.version import LooseVersion
 
 
 def get_connector_name(connector):
@@ -104,10 +105,19 @@ def connect(module, login_user=None, login_password=None, config_file='', ssl_ce
         except Exception:
             module.params['check_implicit_admin'] = False
 
-    return connect_raw(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
-                       connect_timeout=connect_timeout, autocommit=autocommit,
-                       config_overrides_defaults=config_overrides_defaults,
-                       check_hostname=check_hostname)
+    try:
+        return connect_raw(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
+                           connect_timeout=connect_timeout, autocommit=autocommit,
+                           config_overrides_defaults=config_overrides_defaults,
+                           check_hostname=check_hostname)
+    except Exception as e:
+        connector_name = get_connector_name(driver)
+        connector_version = get_connector_version(driver)
+        msg = (f'unable to connect to database using {connector_name} '
+               f'{connector_version}, check ' 'login user and login_password are '
+               f'correct or {module.params["config_file"]} has the credentials. '
+               f'Exception message: {to_native(e)}')
+        return module.fail_json(msg)
 
 
 def connect_raw(module, login_user=None, login_password=None, config_file='', ssl_cert=None,
@@ -159,13 +169,14 @@ def connect_raw(module, login_user=None, login_password=None, config_file='', ss
         config['database'] = db
     if connect_timeout is not None:
         config['connect_timeout'] = connect_timeout
-    if check_hostname is not None:
-        if get_connector_name(driver) == 'pymysql':
-            version_tuple = (n for n in driver.__version__.split('.') if n != 'None')
-            if reduce(lambda x, y: int(x) * 100 + int(y), version_tuple) >= 711:
-                config['ssl']['check_hostname'] = check_hostname
-            else:
-                module.fail_json(msg='To use check_hostname, pymysql >= 0.7.11 is required on the target host')
+    if check_hostname is not None and get_connector_name(driver) == 'pymysql':
+        version = LooseVersion(get_connector_version(driver))
+        if version >= LooseVersion('0.7.11'):
+            config['ssl']['check_hostname'] = check_hostname
+        else:
+            return module.fail_json(
+                msg='To use check_hostname, pymysql >= 0.7.11 is required on the target host'
+            )
 
     if get_connector_name(driver) == 'pymysql':
         # In case of PyMySQL driver:

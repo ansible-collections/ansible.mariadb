@@ -292,7 +292,6 @@ queries:
   version_added: '0.1.0'
 '''
 
-import os
 import warnings
 
 from ansible.module_utils.basic import AnsibleModule
@@ -553,17 +552,18 @@ def main():
     login_password = module.params["login_password"]
     login_user = module.params["login_user"]
 
-    try:
-        cursor, db_conn = connect(module, login_user, login_password, config_file,
-                                  ssl_cert, ssl_key, ssl_ca, None,
-                                  connect_timeout=connect_timeout, check_hostname=check_hostname)
-    except Exception as e:
-        if os.path.exists(config_file):
-            module.fail_json(msg="unable to connect to database, check login_user and "
-                                 "login_password are correct or %s has the credentials. "
-                                 "Exception message: %s" % (config_file, to_native(e)))
-        else:
-            module.fail_json(msg="unable to find %s. Exception message: %s" % (config_file, to_native(e)))
+    cursor, db_connection = connect(
+        module,
+        login_user,
+        login_password,
+        config_file,
+        ssl_cert,
+        ssl_key,
+        ssl_ca,
+        None,
+        connect_timeout=connect_timeout,
+        check_hostname=check_hostname
+    )
 
     server_version = get_server_version(cursor)
     command_resolver = CommandResolver(server_version)

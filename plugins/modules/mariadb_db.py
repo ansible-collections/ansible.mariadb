@@ -706,17 +706,18 @@ def main():
     else:
         if db == ['all']:
             module.fail_json(msg="name is not allowed to equal 'all' unless state equals import, or dump.")
-    try:
-        cursor, db_conn = connect(module, login_user, login_password, config_file,
-                                  ssl_cert, ssl_key, ssl_ca,
-                                  connect_timeout=connect_timeout, check_hostname=check_hostname,
-                                  config_overrides_defaults=config_overrides_defaults)
-    except Exception as e:
-        if os.path.exists(config_file):
-            module.fail_json(msg="unable to connect to database, check login_user and login_password are correct or %s has the credentials. "
-                                 "Exception message: %s" % (config_file, to_native(e)))
-        else:
-            module.fail_json(msg="unable to find %s. Exception message: %s" % (config_file, to_native(e)))
+    cursor, db_connection = connect(
+        module,
+        login_user,
+        login_password,
+        config_file,
+        ssl_cert,
+        ssl_key,
+        ssl_ca,
+        connect_timeout=connect_timeout,
+        check_hostname=check_hostname,
+        config_overrides_defaults=config_overrides_defaults
+    )
 
     # The dump and import operations authenticate through command line clients. connect()
     # set this option to False when root/nopassword fails, so these clients use the same

@@ -305,25 +305,18 @@ def main():
     if driver is None:
         module.fail_json(msg=driver_fail_msg)
 
-    try:
-        cursor, _db_conn = connect(
-            module,
-            login_user,
-            login_password,
-            config_file,
-            ssl_cert,
-            ssl_key,
-            ssl_ca,
-            'mysql',
-            check_hostname=check_hostname,
-            connect_timeout=connect_timeout,
-        )
-    except Exception as e:
-        module.fail_json(
-            msg="unable to connect to database, check login_user and "
-                "login_password are correct or %s has the credentials. "
-                "Exception message: %s" % (config_file, to_native(e))
-        )
+    cursor, db_connection = connect(
+        module,
+        login_user,
+        login_password,
+        config_file,
+        ssl_cert,
+        ssl_key,
+        ssl_ca,
+        'mysql',
+        check_hostname=check_hostname,
+        connect_timeout=connect_timeout,
+    )
 
     server_version = get_server_version(cursor)
 

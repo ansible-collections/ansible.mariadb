@@ -294,25 +294,18 @@ def main():
     check_hostname = module.params['check_hostname']
     config_file = module.params['config_file']
 
-    try:
-        cursor, _db_conn = connect(
-            module,
-            login_user,
-            login_password,
-            config_file,
-            ssl_cert,
-            ssl_key,
-            ssl_ca,
-            'mysql',
-            connect_timeout=connect_timeout,
-            check_hostname=check_hostname,
-        )
-    except Exception as e:
-        return module.fail_json(
-            msg="unable to connect to database, check login_user and "
-                f"login_password are correct or {config_file} has the credentials. "
-                f"Exception message: {to_native(e)}"
-        )
+    cursor, db_connection = connect(
+        module,
+        login_user,
+        login_password,
+        config_file,
+        ssl_cert,
+        ssl_key,
+        ssl_ca,
+        'mysql',
+        connect_timeout=connect_timeout,
+        check_hostname=check_hostname,
+    )
 
     desired_settings = {
         'enabled': module.params['enabled'],
