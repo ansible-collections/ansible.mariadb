@@ -1,3 +1,3 @@
-bugfixes:
-  - all modules - use a consistent error message when a database connection fails. The message now includes the connector name and version, and the underlying exception. No other module behavior changes.
-  - mariadb_db, mariadb_replication, mariadb_variables - when the configuration file is missing, report the underlying connection exception instead of masking it with a generic file-not-found message.
+major_changes:
+  - all modules - use a consistent error message when a database connection fails. The message now includes the connector name and version, and the underlying exception. No other module behavior changes (https://github.com/ansible-collections/ansible.mariadb/pull/66)
+  - mariadb_db, mariadb_replication, mariadb_variables - when the configuration file is missing, report the underlying connection exception instead of masking it with a generic file-not-found message (https://github.com/ansible-collections/ansible.mariadb/pull/66)
