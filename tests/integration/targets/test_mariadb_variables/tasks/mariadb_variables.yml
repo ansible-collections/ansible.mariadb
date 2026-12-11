@@ -187,12 +187,9 @@
         variable: max_connect_errors
         value: "1024*4"
       register: result
-      ignore_errors: true
-
-    - include_tasks: assert_fail_msg.yml
-      vars:
-        output: "{{ result }}"
-        msg: 'Incorrect argument type to variable'
+      failed_when: >
+        result is not failed or
+        'Incorrect argument type to variable' not in result.msg
 
     # ============================================================
     # Verify mariadb_variable fails when setting an incorrect value (out of range)
@@ -203,14 +200,9 @@
         variable: max_connect_errors
         value: '-1'
       register: oor_result
-      ignore_errors: true
-
-    - include_tasks: assert_fail_msg.yml
-      vars:
-        output: "{{ oor_result }}"
-        msg: 'Truncated incorrect'
-      when:
-        - connector_name == 'pymsql'
+      failed_when: >
+        connector_name == 'pymsql' and
+        (oor_result is not failed or 'Truncated incorrect' not in oor_result.msg)
 
     # ============================================================
     # Verify mariadb_variable fails when setting an incorrect value (incorrect type)
@@ -221,12 +213,9 @@
         variable: max_connect_errors
         value: TEST
       register: nvv_result
-      ignore_errors: true
-
-    - include_tasks: assert_fail_msg.yml
-      vars:
-        output: "{{ nvv_result }}"
-        msg: 'Incorrect argument type to variable'
+      failed_when: >
+        nvv_result is not failed or
+        'Incorrect argument type to variable' not in nvv_result.msg
 
     # ============================================================
     # Verify mariadb_variable fails when setting an unknown variable
@@ -237,12 +226,9 @@
         variable: my_sql_variable
         value: ON
       register: result
-      ignore_errors: true
-
-    - include_tasks: assert_fail_msg.yml
-      vars:
-        output: "{{ result }}"
-        msg: 'Variable not available'
+      failed_when: >
+        result is not failed or
+        'Variable not available' not in result.msg
 
     # ============================================================
     # Verify mariadb_variable fails when setting a read-only variable
@@ -253,12 +239,9 @@
         variable: character_set_system
         value: utf16
       register: result
-      ignore_errors: true
-
-    - include_tasks: assert_fail_msg.yml
-      vars:
-        output: "{{ result }}"
-        msg: 'read only variable'
+      failed_when: >
+        result is not failed or
+        'read only variable' not in result.msg
 
     #=============================================================
     # Verify mariadb_variable works with the login_user and login_password parameters
@@ -407,12 +390,9 @@
         login_port: '{{ mariadb_primary_port }}'
         variable: '{{ set_name }}'
       register: result
-      ignore_errors: true
-
-    - include_tasks: assert_fail_msg.yml
-      vars:
-        output: "{{ result }}"
-        msg: 'unable to connect to database'
+      failed_when: >
+        result is not failed or
+        'unable to connect to database' not in result.msg
 
     - name: update variable value using incorrect login_password (expect failed=true)
       mariadb_variables:
@@ -423,12 +403,9 @@
         variable: '{{ set_name }}'
         value: '{{ set_value }}'
       register: result
-      ignore_errors: true
-
-    - include_tasks: assert_fail_msg.yml
-      vars:
-        output: "{{ result }}"
-        msg: 'unable to connect to database'
+      failed_when: >
+        result is not failed or
+        'unable to connect to database' not in result.msg
 
     #============================================================
     # Verify mariadb_variable fails with an incorrect login_host parameter
@@ -442,9 +419,6 @@
         variable: wait_timeout
         connect_timeout: 5
       register: result
-      ignore_errors: true
-
-    - include_tasks: assert_fail_msg.yml
-      vars:
-        output: "{{ result }}"
-        msg: 'unable to connect to database'
+      failed_when: >
+        result is not failed or
+        'unable to connect to database' not in result.msg
