@@ -53,7 +53,7 @@
       register: result
       failed_when:
         - connector_name == 'pymysql'
-        - result is not failed
+        - result is succeeded
 
     - name: attempt connection with newly created user ignoring hostname
       ansible.mariadb.mariadb_variables:

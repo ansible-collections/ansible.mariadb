@@ -95,7 +95,7 @@
     encoding: notvalid
   register: result
   failed_when: >-
-    result is not failed or
+    result is succeeded or
     'Traceback' in result.msg or
     'Unknown character set' not in result.msg
 
@@ -234,7 +234,7 @@
     state: present
   register: result
   failed_when: >-
-    result is not failed or
+    result is succeeded or
     'Access denied' not in result.msg
 
 - name: State Present Absent | Run command to test that database was not created
@@ -257,7 +257,7 @@
     state: absent
   register: result
   failed_when: >-
-    result is not failed or
+    result is succeeded or
     'Access denied' not in result.msg
 
 - name: State Present Absent | Run command to test database was not deleted

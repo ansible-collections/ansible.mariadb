@@ -225,7 +225,7 @@
             timed: true
       register: result
       failed_when: >
-        result is not failed or
+        result is succeeded or
         'invalid performance schema request:' not in result.msg or
         'ansible/nonexistent/instrument' not in result.msg
 

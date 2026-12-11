@@ -34,7 +34,7 @@
     - name: Attributes | Assert attributes are ignored with a warning in check mode
       assert:
         that:
-          - result_module is not failed
+          - result_module is succeeded
           - result_module is changed
           - result_module.attributes is none
           - >-
@@ -65,7 +65,7 @@
     - name: Attributes | Assert user is created and attributes are ignored with a warning
       assert:
         that:
-          - result_module is not failed
+          - result_module is succeeded
           - result_module is changed
           - result_module.attributes is none
           - >-
@@ -90,7 +90,7 @@
     - name: Attributes | Assert idempotency and that the warning is still reported
       assert:
         that:
-          - result_module is not failed
+          - result_module is succeeded
           - result_module is not changed
           - result_module.warnings | join(' ') is search("not supported by MariaDB")
 

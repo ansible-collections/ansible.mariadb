@@ -188,7 +188,7 @@
         value: "1024*4"
       register: result
       failed_when: >
-        result is not failed or
+        result is succeeded or
         'Incorrect argument type to variable' not in result.msg
 
     # ============================================================
@@ -202,7 +202,7 @@
       register: oor_result
       failed_when: >
         connector_name == 'pymsql' and
-        (oor_result is not failed or 'Truncated incorrect' not in oor_result.msg)
+        (oor_result is succeeded or 'Truncated incorrect' not in oor_result.msg)
 
     # ============================================================
     # Verify mariadb_variable fails when setting an incorrect value (incorrect type)
@@ -214,7 +214,7 @@
         value: TEST
       register: nvv_result
       failed_when: >
-        nvv_result is not failed or
+        nvv_result is succeeded or
         'Incorrect argument type to variable' not in nvv_result.msg
 
     # ============================================================
@@ -227,7 +227,7 @@
         value: ON
       register: result
       failed_when: >
-        result is not failed or
+        result is succeeded or
         'Variable not available' not in result.msg
 
     # ============================================================
@@ -240,7 +240,7 @@
         value: utf16
       register: result
       failed_when: >
-        result is not failed or
+        result is succeeded or
         'read only variable' not in result.msg
 
     #=============================================================

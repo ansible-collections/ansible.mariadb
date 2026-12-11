@@ -270,7 +270,7 @@
       login_db: '{{ test_db }}'
       query: 'SELECT * FROM {{ test_table1 }}'
     register: result
-    failed_when: result is not failed
+    failed_when: result is succeeded
 
   - name: Check the prev rename
     mariadb_query:
@@ -315,7 +315,7 @@
       query: {'this type is': 'wrong'}
     register: result
     failed_when: >-
-      result is not failed or
+      result is succeeded or
       result.msg is not search('the query option value must be a string or list')
 
   - name: Pass wrong query element
@@ -326,7 +326,7 @@
       - 'SELECT now()'
       - {'this type is': 'wrong'}
     register: result
-    failed_when: result is not failed or result.msg is not search('the elements in query list must be strings')
+    failed_when: result is succeeded or result.msg is not search('the elements in query list must be strings')
 
   - name: Create {{ test_table4 }}
     mariadb_query:

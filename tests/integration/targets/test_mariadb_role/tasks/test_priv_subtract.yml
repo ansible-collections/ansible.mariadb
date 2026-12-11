@@ -126,7 +126,7 @@
         state: present
       check_mode: '{{ enable_check_mode }}'
       register: result
-      failed_when: result is not failed
+      failed_when: result is succeeded
 
     - name: Run command to show privileges for role (expect privileges in stdout)
       command: "{{ mariadb_command }} -e \"SHOW GRANTS FOR 'role2'\""

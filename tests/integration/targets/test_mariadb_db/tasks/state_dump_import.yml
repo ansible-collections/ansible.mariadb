@@ -444,7 +444,7 @@
       target: '~/original_test.sql'
     register: result
     failed_when: >-
-      result is not failed or
+      result is succeeded or
       result.msg is not search('Failed to open file')
 
   - name: Dump and Import | Restore with chdir argument, must pass

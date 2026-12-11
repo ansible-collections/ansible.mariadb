@@ -378,7 +378,7 @@
         flush: true
       register: table_flush_failure
       failed_when: >
-        table_flush_failure is not failed or
+        table_flush_failure is succeeded or
         'flush requires FILE log_output' not in table_flush_failure.msg
 
     - name: MariaDB slow log | Set no slow log output

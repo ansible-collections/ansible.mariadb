@@ -76,7 +76,7 @@
 
       register: full_dump_without_t1
       failed_when: >-
-        full_dump_without_t1 is not failed or
+        full_dump_without_t1 is succeeded or
         full_dump_without_t1.msg is not search('references invalid table')
 
     - name: Dumps errors | Full dump after drop t1 with gzip without the fix
@@ -95,7 +95,7 @@
         pipefail: true
       register: full_dump_without_t1_gz_with_fix
       failed_when: >-
-        full_dump_without_t1_gz_with_fix is not failed or
+        full_dump_without_t1_gz_with_fix is succeeded or
         full_dump_without_t1_gz_with_fix.msg is not search('references invalid table')
 
     - name: Dumps errors | Check full dump
@@ -111,7 +111,7 @@
         pipefail: true  # This should do nothing
       register: dump_db2_without_t1
       failed_when: >-
-        dump_db2_without_t1 is not failed or
+        dump_db2_without_t1 is succeeded or
         dump_db2_without_t1.msg is not search('references invalid table')
 
     - name: Dumps errors | Distinct dump after drop t1 with gzip without the fix
@@ -130,7 +130,7 @@
         pipefail: true
       register: dump_db2_without_t1_gz_with_fix
       failed_when: >-
-        dump_db2_without_t1_gz_with_fix is not failed or
+        dump_db2_without_t1_gz_with_fix is succeeded or
         dump_db2_without_t1_gz_with_fix.msg is not search('references invalid table')
 
     - name: Dumps errors | Check distinct dump

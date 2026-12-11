@@ -20,7 +20,7 @@
         state: present
       register: result
       failed_when: >-
-        result is not failed
+        result is succeeded
         or result.msg is not search('invalid priv string')
         or result.msg is not search('params')
         or result.msg is not search('query')

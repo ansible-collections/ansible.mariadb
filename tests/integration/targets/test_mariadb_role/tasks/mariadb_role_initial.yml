@@ -22,7 +22,7 @@
     register: result
     failed_when: >
       srv['version']['major'] < 8 and
-      (result is not failed or result is not search('Roles are not supported by the server'))
+      (result is succeeded or result is not search('Roles are not supported by the server'))
 
   - name: Skip unsupported versions
     meta: end_play
@@ -912,7 +912,7 @@
       members:
         - 'not_existent@%'
     register: result
-    failed_when: result is not failed
+    failed_when: result is succeeded
     check_mode: yes
 
   - name: Try failing on not-existing user in check-mode
@@ -942,7 +942,7 @@
       members:
         - 'not_existent@%'
     register: result
-    failed_when: result is not failed
+    failed_when: result is succeeded
 
   - name: Try failing on not-existing user
     mariadb_role:
@@ -1174,7 +1174,7 @@
         - 'nonexistent@%'
     register: result
     failed_when: >
-      result is not failed or
+      result is succeeded or
       result.msg is not search('does not exist')
 
   always:

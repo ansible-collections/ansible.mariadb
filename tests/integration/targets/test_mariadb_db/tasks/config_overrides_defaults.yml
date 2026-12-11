@@ -41,7 +41,7 @@
     config_overrides_defaults: yes
   register: result
   failed_when: >-
-    result is not failed or
+    result is succeeded or
     result.msg is not search("unable to connect to database")
 
 - name: Config overrides | Create database using default port

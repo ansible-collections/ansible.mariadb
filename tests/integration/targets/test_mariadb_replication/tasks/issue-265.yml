@@ -65,7 +65,7 @@
         login_host: '{{ mariadb_host }}'
         login_port: '{{ mariadb_replica1_port }}'
       register: result
-      failed_when: result is not failed
+      failed_when: result is succeeded
 
     # Prepare replica1 for testing with a replication filter in place
     # Stop replication, create a filter and restart replication on replica1.
@@ -115,7 +115,7 @@
         login_host: '{{ mariadb_host }}'
         login_port: '{{ mariadb_replica1_port }}'
       register: result
-      failed_when: result is not failed
+      failed_when: result is succeeded
 
     - name: Drop user
       mariadb_user:

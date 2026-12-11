@@ -34,7 +34,7 @@
         priv: '*.*:SELECT,CREATE USER,REQUIRESSL,GRANT'
       register: result
       failed_when: >-
-        result is not failed
+        result is succeeded
         or 'Error granting privileges' not in result.msg
 
     - name: >-
@@ -50,7 +50,7 @@
           X509:
       register: result
       failed_when: >-
-        result is not failed
+        result is succeeded
         or 'Error granting privileges' not in result.msg
 
     - name: Issue-121 | Teardown | Drop MariaDB user

@@ -48,7 +48,7 @@
         ca_cert: /tmp/cert.pem
       register: result
       failed_when: >-
-        (connector_name == 'pymysql' and result is not failed) or
+        (connector_name == 'pymysql' and result is succeeded) or
         (connector_name != 'pymysql' and result is not succeeded)
 
     - name: attempt connection with newly created user ignoring hostname

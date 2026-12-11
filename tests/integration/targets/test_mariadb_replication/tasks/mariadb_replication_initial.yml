@@ -86,7 +86,7 @@
         primary_use_gtid: replica_pos
         fail_on_error: yes
       register: result
-      failed_when: result is not failed
+      failed_when: result is succeeded
 
     # Test startreplica doesn't fail if fail_on_error: no
     - name: Start replica and fail without propagating it to ansible as we were asked not to
@@ -100,7 +100,7 @@
     - name: Assert that startreplica succeeded
       assert:
         that:
-          - result is not failed
+          - result is succeeded
 
     # Test startreplica doesn't fail if there is no fail_on_error.
     # This is suboptimal because nothing happens, but it's the old behavior.
@@ -114,7 +114,7 @@
     - name: Assert that start replica succeeded again
       assert:
         that:
-          - result is not failed
+          - result is succeeded
 
     # primary_ssl_ca will be set as '' to check the module's behaviour for #23976,
     # must be converted to an empty string
@@ -248,5 +248,5 @@
         fail_on_error: true
       register: result
       failed_when: >-
-        result is not failed or
+        result is succeeded or
         result.msg != 'value of mode must be one of: getprimary, getreplica, changeprimary, stopreplica, startreplica, resetprimary, resetreplica, resetreplicaall, changereplication, got: stopslave'

@@ -170,7 +170,7 @@
         password: '{{ user_password_1 }}'
       register: result
       failed_when: >-
-        result is not failed
+        result is succeeded
         or 'priv parameter must be str or dict' not in result.msg
 
     - name: Change SELECT to INSERT for user access to database via wildcard

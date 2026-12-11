@@ -92,7 +92,7 @@
         name: '{{ db_name }}'
         state: present
       register: result
-      failed_when: result is not failed
+      failed_when: result is succeeded
 
     - name: Privs | Run command to test that database was not created
       command: "{{ mariadb_command }} -e \"show databases like '{{ db_name }}'\""
@@ -261,7 +261,7 @@
         state: present
       register: result
       failed_when: >-
-        result is not failed
+        result is succeeded
         or 'Error granting privileges' not in result.msg
 
     - include_tasks: utils/remove_user.yml

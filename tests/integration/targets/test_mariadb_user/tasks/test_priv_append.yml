@@ -112,7 +112,7 @@
       register: result
       failed_when: >-
         enable_check_mode == 'no' and
-        (result is not failed or 'Error granting privileges' not in result.msg)
+        (result is succeeded or 'Error granting privileges' not in result.msg)
 
     ##########
     # Clean up
