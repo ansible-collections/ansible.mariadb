@@ -51,6 +51,23 @@ def server_supports_password_expire(cursor):
     return LooseVersion(version) >= LooseVersion("10.4.3")
 
 
+def server_supports_caching_sha2_password(cursor):
+    """MariaDB ships the caching_sha2_password plugin in 11.4.9+, 11.8.4+ and 12.1.0+."""
+    version = LooseVersion(get_server_version(cursor).split('-')[0])
+
+    return ((LooseVersion("11.4.9") <= version < LooseVersion("11.5"))
+            or (LooseVersion("11.8.4") <= version < LooseVersion("11.9"))
+            or version >= LooseVersion("12.1.0"))
+
+
+def warn_if_salt_unsupported(cursor, module, plugin, salt):
+    """Warn when salt is used for caching_sha2_password on a server without that plugin."""
+    if salt and plugin == 'caching_sha2_password' and not server_supports_caching_sha2_password(cursor):
+        module.warn("The salt option needs the caching_sha2_password plugin, which "
+                    "MariaDB %s does not provide (it is available in 11.4.9+, 11.8.4+ "
+                    "and 12.1.0+)." % get_server_version(cursor))
+
+
 def get_tls_requires(cursor, user, host):
     """Get user TLS requirements.
     Reads directly from mysql.user table allowing for a more
@@ -221,8 +238,9 @@ def _get_plugin_auth_clause(plugin, plugin_hash_string, plugin_auth_string, salt
 
     if salt:
         expected_auth_string = mysql_sha256_password_hash(password=plugin_auth_string, salt=salt)
-        auth_clause = " AS 0x" + expected_auth_string.encode().hex().upper()
-        return expected_auth_string, auth_clause, ()
+        # MariaDB does not accept the MySQL hex literal (AS 0x...), so pass
+        # the hash as a bound string parameter.
+        return expected_auth_string, " AS %s", (expected_auth_string,)
 
     if plugin == 'pam':
         auth_clause = " USING %s"
@@ -277,6 +295,7 @@ def user_add(cursor, user, host, host_all, password, encrypted,
             encrypted_password = _get_native_password_hash(cursor, password, old_user_mgmt=False)
             query_with_args = "CREATE USER %s@%s IDENTIFIED WITH mysql_native_password AS %s", (user, host, encrypted_password)
     elif plugin:
+        warn_if_salt_unsupported(cursor, module, plugin, salt)
         auth_clause, auth_args = _get_plugin_auth_clause(
             plugin, plugin_hash_string, plugin_auth_string, salt)[1:]
         query_with_args = ("CREATE USER %s@%s IDENTIFIED WITH %s" + auth_clause,
@@ -468,6 +487,7 @@ def user_mod(cursor, user, host, host_all, password, encrypted,
 
         # Handle plugin authentication
         if plugin:
+            warn_if_salt_unsupported(cursor, module, plugin, salt)
             cursor.execute("SELECT plugin, authentication_string FROM mysql.user "
                            "WHERE user = %s AND host = %s", (user, host))
             row = cursor.fetchone()
