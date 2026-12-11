@@ -1,0 +1,2 @@
+bugfixes:
+  - mariadb_db - use the supplied credentials for the dump and import command line clients when the server does not accept a root/nopassword login, instead of only falling back to them for the Python connection.

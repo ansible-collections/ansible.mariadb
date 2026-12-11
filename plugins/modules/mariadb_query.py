@@ -141,8 +141,8 @@ import warnings
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
-    connect,
     common_argument_spec,
+    connect,
     driver,
     driver_fail_msg,
     set_session_vars,
