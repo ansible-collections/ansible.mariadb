@@ -18,9 +18,8 @@
 
 # ============================================================
 - name: State Present Absent | Remove database if it exists
-  command: >
-    "{{ mariadb_command }} -sse 'DROP DATABASE IF EXISTS {{ db_name }}'"
-  ignore_errors: true
+  command: >-
+    {{ mariadb_command }} -sse 'DROP DATABASE IF EXISTS `{{ db_name }}`'
 
 - name: State Present Absent | Make sure the test database is not there
   command: "{{ mariadb_command }} {{ db_name }}"
@@ -95,14 +94,10 @@
     state: present
     encoding: notvalid
   register: result
-  ignore_errors: true
-
-- name: State Present Absent | Assert test mariadb_db encoding param not valid - issue 8075 (failed=true)
-  assert:
-    that:
-      - result is failed
-      - "'Traceback' not in result.msg"
-      - "'Unknown character set' in result.msg"
+  failed_when: >-
+    result is succeeded or
+    'Traceback' in result.msg or
+    'Unknown character set' not in result.msg
 
 # ============================================================
 - name: State Present Absent | Test mariadb_db using a valid encoding utf8 (expect changed=true)
@@ -238,13 +233,9 @@
     name: '{{ db_user2 }}'
     state: present
   register: result
-  ignore_errors: true
-
-- name: State Present Absent | Assert output message that database was not created using dbuser2
-  assert:
-    that:
-      - result is failed
-      - "'Access denied' in result.msg"
+  failed_when: >-
+    result is succeeded or
+    'Access denied' not in result.msg
 
 - name: State Present Absent | Run command to test that database was not created
   command: "{{ mariadb_command }} -e \"show databases like '{{ db_user2 | regex_replace(\"([%_\\\\])\", \"\\\\\\1\") }}'\""
@@ -265,13 +256,9 @@
     name: '{{ db_user1 }}'
     state: absent
   register: result
-  ignore_errors: true
-
-- name: State Present Absent | Assert output message that database was not deleted using dbuser2
-  assert:
-    that:
-      - result is failed
-      - "'Access denied' in result.msg"
+  failed_when: >-
+    result is succeeded or
+    'Access denied' not in result.msg
 
 - name: State Present Absent | Run command to test database was not deleted
   command: "{{ mariadb_command }} -e \"show databases like '{{ db_user1 | regex_replace(\"([%_\\\\])\", \"\\\\\\1\") }}'\""
@@ -292,7 +279,6 @@
     name: '{{ db_user1 }}'
     state: absent
   register: result
-  ignore_errors: true
 
 - name: State Present Absent | Assert output message that database was deleted using user1
   assert:

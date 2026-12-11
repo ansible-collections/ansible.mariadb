@@ -145,7 +145,6 @@
           MAX_STATEMENT_TIME: 1
       check_mode: true
       register: result
-      ignore_errors: true
 
     - name: Resource limits | Assert that create user with MAX_STATEMENT_TIME is changed
       ansible.builtin.assert:
@@ -162,7 +161,6 @@
           MAX_QUERIES_PER_HOUR: 10
           MAX_STATEMENT_TIME: 1
       register: result
-      ignore_errors: true
 
     - name: Resource limits | Assert that create user with MAX_STATEMENT_TIME is changed
       ansible.builtin.assert:

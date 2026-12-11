@@ -377,13 +377,9 @@
         <<: *mariadb_params
         flush: true
       register: table_flush_failure
-      ignore_errors: true
-
-    - name: MariaDB slow log | Assert table-only flush failure
-      ansible.builtin.assert:
-        that:
-          - table_flush_failure is failed
-          - "'flush requires FILE log_output' in table_flush_failure.msg"
+      failed_when: >
+        table_flush_failure is succeeded or
+        'flush requires FILE log_output' not in table_flush_failure.msg
 
     - name: MariaDB slow log | Set no slow log output
       ansible.mariadb.mariadb_slow_log:
