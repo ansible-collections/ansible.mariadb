@@ -18,8 +18,8 @@
 
 # ============================================================
 - name: State Present Absent | Remove database if it exists
-  command: >
-    "{{ mariadb_command }} -sse 'DROP DATABASE IF EXISTS {{ db_name }}'"
+  command: >-
+    {{ mariadb_command }} -sse 'DROP DATABASE IF EXISTS `{{ db_name }}`'
 
 - name: State Present Absent | Make sure the test database is not there
   command: "{{ mariadb_command }} {{ db_name }}"
