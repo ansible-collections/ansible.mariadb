@@ -28,7 +28,6 @@
         name: '{{ user_name_1 }}'
         host: '{{ gateway_addr }}'
         state: absent
-      ignore_errors: yes
 
     # First test
     # check if user creation works with force_context and is replicated
@@ -49,11 +48,6 @@
         login_host: '{{ mariadb_host }}'
         login_port: '{{ mariadb_replica1_port }}'
       register: result
-      ignore_errors: yes
-
-    - assert:
-        that:
-          - result is succeeded
 
     - name: Drop user
       mariadb_user:
@@ -71,11 +65,7 @@
         login_host: '{{ mariadb_host }}'
         login_port: '{{ mariadb_replica1_port }}'
       register: result
-      ignore_errors: yes
-
-    - assert:
-        that:
-          - result is failed
+      failed_when: result is not failed
 
     # Prepare replica1 for testing with a replication filter in place
     # Stop replication, create a filter and restart replication on replica1.
@@ -125,11 +115,7 @@
         login_host: '{{ mariadb_host }}'
         login_port: '{{ mariadb_replica1_port }}'
       register: result
-      ignore_errors: yes
-
-    - assert:
-        that:
-          - result is failed
+      failed_when: result is not failed
 
     - name: Drop user
       mariadb_user:

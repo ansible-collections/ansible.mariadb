@@ -86,12 +86,7 @@
         primary_use_gtid: replica_pos
         fail_on_error: yes
       register: result
-      ignore_errors: yes
-
-    - name: Assert that startreplica is failed
-      assert:
-        that:
-          - result is failed
+      failed_when: result is not failed
 
     # Test startreplica doesn't fail if fail_on_error: no
     - name: Start replica and fail without propagating it to ansible as we were asked not to
@@ -252,11 +247,6 @@
         mode: stopslave
         fail_on_error: true
       register: result
-      ignore_errors: yes
-
-    - name: Assert that stopslave returns expected error message
-      assert:
-        that:
-          -
-            "result.msg == 'value of mode must be one of: getprimary, getreplica, changeprimary, stopreplica, startreplica, resetprimary, resetreplica, resetreplicaall, changereplication, got: stopslave'"
-          - result is failed
+      failed_when: >-
+        result is not failed or
+        result.msg != 'value of mode must be one of: getprimary, getreplica, changeprimary, stopreplica, startreplica, resetprimary, resetreplica, resetreplicaall, changereplication, got: stopslave'

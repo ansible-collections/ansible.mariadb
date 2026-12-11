@@ -28,7 +28,6 @@
         name: '{{ user_name_1 }}'
         host_all: true
         state: absent
-      ignore_errors: yes
 
     - name: create user with ssl requirement
       mariadb_user:
@@ -48,19 +47,9 @@
         login_port: '{{ mariadb_primary_port }}'
         ca_cert: /tmp/cert.pem
       register: result
-      ignore_errors: yes
-
-    - assert:
-        that:
-          - result is failed
-      when:
-        - connector_name == 'pymysql'
-
-    - assert:
-        that:
-          - result is succeeded
-      when:
-        - connector_name != 'pymysql'
+      failed_when: >-
+        (connector_name == 'pymysql' and result is not failed) or
+        (connector_name != 'pymysql' and result is not succeeded)
 
     - name: attempt connection with newly created user ignoring hostname
       mariadb_replication:
@@ -72,11 +61,7 @@
         ca_cert: /tmp/cert.pem
         check_hostname: no
       register: result
-      ignore_errors: yes
-
-    - assert:
-        that:
-          - result is succeeded or 'pymysql >= 0.7.11 is required' in result.msg
+      failed_when: result is not succeeded and 'pymysql >= 0.7.11 is required' not in result.msg
 
     - name: Drop MariaDB user
       mariadb_user:
