@@ -391,8 +391,8 @@
         variable: '{{ set_name }}'
       register: result
       failed_when: >
-        result is not failed or
-        'unable to connect to database' not in result.msg
+        result is succeeded or
+        'Access denied for user' not in result.msg
 
     - name: update variable value using incorrect login_password (expect failed=true)
       mariadb_variables:
@@ -404,8 +404,8 @@
         value: '{{ set_value }}'
       register: result
       failed_when: >
-        result is not failed or
-        'unable to connect to database' not in result.msg
+        result is succeeded or
+        'Access denied for user' not in result.msg
 
     #============================================================
     # Verify mariadb_variable fails with an incorrect login_host parameter
@@ -420,5 +420,5 @@
         connect_timeout: 5
       register: result
       failed_when: >
-        result is not failed or
-        'unable to connect to database' not in result.msg
+        result is succeeded or
+        'Can\'t connect to MySQL server on \'12.0.0.9\' (timed out)' not in result.msg
