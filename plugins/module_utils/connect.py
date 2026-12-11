@@ -36,6 +36,7 @@ driver_fail_msg = ('A MariaDB module is required: for Python 2.7 either PyMySQL,
                    'the intended Python version.')
 
 from ansible_collections.ansible.mariadb.plugins.module_utils.database import quote_identifier
+from ansible_collections.ansible.mariadb.plugins.module_utils.version import LooseVersion
 
 
 def get_connector_name(connector):
@@ -168,13 +169,14 @@ def connect_raw(module, login_user=None, login_password=None, config_file='', ss
         config['database'] = db
     if connect_timeout is not None:
         config['connect_timeout'] = connect_timeout
-    if check_hostname is not None:
-        if get_connector_name(driver) == 'pymysql':
-            version_tuple = (n for n in driver.__version__.split('.') if n != 'None')
-            if reduce(lambda x, y: int(x) * 100 + int(y), version_tuple) >= 711:
-                config['ssl']['check_hostname'] = check_hostname
-            else:
-                module.fail_json(msg='To use check_hostname, pymysql >= 0.7.11 is required on the target host')
+    if check_hostname is not None and get_connector_name(driver) == 'pymysql':
+        version = LooseVersion(get_connector_version(driver))
+        if version >= LooseVersion('0.7.11'):
+            config['ssl']['check_hostname'] = check_hostname
+        else:
+            return module.fail_json(
+                msg='To use check_hostname, pymysql >= 0.7.11 is required on the target host'
+            )
 
     if get_connector_name(driver) == 'pymysql':
         # In case of PyMySQL driver:
