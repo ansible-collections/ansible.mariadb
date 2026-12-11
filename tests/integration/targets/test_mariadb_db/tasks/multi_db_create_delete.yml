@@ -317,13 +317,8 @@
     state: dump
     target: "{{ dump1_file }}"
   register: check_mode_dump_result
-  ignore_errors: True
+  failed_when: "'Cannot dump database' not in check_mode_dump_result['msg']"
   check_mode: yes
-
-- name: assert that dump operation of existing and non existing databases does not make change (using check mode)
-  assert:
-    that:
-      - "'Cannot dump database' in check_mode_dump_result['msg']"
 
 - name: run command to list databases like specified database name
   command: "{{ mariadb_command }} \"-e show databases like 'database%'\""
@@ -356,13 +351,8 @@
     state: dump
     target: "{{ dump1_file }}"
   register: check_mode_dump_result
-  ignore_errors: True
+  failed_when: "'Cannot dump database' not in check_mode_dump_result['msg']"
   check_mode: yes
-
-- name: assert successful completion of dump operation using check mode
-  assert:
-    that:
-      - "'Cannot dump database' in check_mode_dump_result['msg']"
 
 - name: run command to list databases like specified database name
   command: "{{ mariadb_command }} \"-e show databases like 'database%'\""

@@ -39,14 +39,10 @@
     check_implicit_admin: yes
     config_file: '{{ config_file }}'
     config_overrides_defaults: yes
-  ignore_errors: yes
   register: result
-
-- name: Config overrides | Must fail because login_port default has beed overriden by wrong value from config file
-  assert:
-    that:
-      - result is failed
-      - result.msg is search("unable to connect to database")
+  failed_when: >-
+    result is not failed or
+    result.msg is not search("unable to connect to database")
 
 - name: Config overrides | Create database using default port
   mariadb_db:

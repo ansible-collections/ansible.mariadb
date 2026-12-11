@@ -400,11 +400,7 @@
     target: '{{ wrong_sql_file }}'
     force: no
   register: result
-  ignore_errors: yes
-
-- assert:
-    that:
-      - result is failed
+  failed_when: result is succeeded
 
 - name: Dump and Import | Try to import with force parameter
   mariadb_db:
@@ -446,12 +442,10 @@
       name: '{{ db_name }}'
       state: import
       target: '~/original_test.sql'
-    ignore_errors: yes
     register: result
-  - assert:
-      that:
-        - result is failed
-        - result.msg is search('Failed to open file')
+    failed_when: >-
+      result is not failed or
+      result.msg is not search('Failed to open file')
 
   - name: Dump and Import | Restore with chdir argument, must pass
     mariadb_db:
