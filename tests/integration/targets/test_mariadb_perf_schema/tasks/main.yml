@@ -224,14 +224,10 @@
             enabled: true
             timed: true
       register: result
-      ignore_errors: true
-
-    - name: Perf schema | Assert missing instrument failure
-      ansible.builtin.assert:
-        that:
-          - result is failed
-          - "'invalid performance schema request:' in result.msg"
-          - "'ansible/nonexistent/instrument' in result.msg"
+      failed_when: >
+        result is not failed or
+        'invalid performance schema request:' not in result.msg or
+        'ansible/nonexistent/instrument' not in result.msg
 
     - name: Perf schema | Ensure actor and object rows are absent
       ansible.mariadb.mariadb_perf_schema:
