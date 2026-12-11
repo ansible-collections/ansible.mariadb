@@ -20,15 +20,9 @@
       <<: *mariadb_params
       name: test
     register: result
-    ignore_errors: yes
-
-  - name: Must fail when meet unsupported version
-    assert:
-      that:
-        - result is failed
-        - result is search('Roles are not supported by the server')
-    when:
-      - srv['version']['major'] < 8
+    failed_when: >
+      srv['version']['major'] < 8 and
+      (result is not failed or result is not search('Roles are not supported by the server'))
 
   - name: Skip unsupported versions
     meta: end_play
@@ -305,7 +299,7 @@
       <<: *mariadb_params
       query: "SELECT count(User) as user_roles FROM mysql.roles_mapping WHERE User = 'user0' AND Host = '%' AND Role = 'role0'"
     register: result
-    ignore_errors: yes
+    failed_when: false
 
   - name: Assert that query count for user0 and role0 in mariadb returns 0 rows
     assert:
@@ -918,13 +912,8 @@
       members:
         - 'not_existent@%'
     register: result
-    ignore_errors: yes
+    failed_when: result is not failed
     check_mode: yes
-
-  - name: Assert nonexistent user in check-mode is failed
-    assert:
-      that:
-        - result is failed
 
   - name: Try failing on not-existing user in check-mode
     mariadb_role:
@@ -953,12 +942,7 @@
       members:
         - 'not_existent@%'
     register: result
-    ignore_errors: yes
-
-  - name: Assert nonexistent user with members_must_exist is failed
-    assert:
-      that:
-        - result is failed
+    failed_when: result is not failed
 
   - name: Try failing on not-existing user
     mariadb_role:
@@ -1148,7 +1132,7 @@
       state: present
       admin: 'user0@%'
     register: result
-    ignore_errors: yes
+    failed_when: false
 
   - name: Assert create role0 is changed
     assert:
@@ -1173,7 +1157,7 @@
       state: present
       admin: 'user0@%'
     register: result
-    ignore_errors: yes
+    failed_when: false
 
   - name: Assert create role0 in mariadb is not changed
     assert:
@@ -1189,13 +1173,9 @@
       members:
         - 'nonexistent@%'
     register: result
-    ignore_errors: yes
-
-  - name: Assert that create role0 with admin again is failed
-    assert:
-      that:
-        - result is failed
-        - result.msg is search('does not exist')
+    failed_when: >
+      result is not failed or
+      result.msg is not search('does not exist')
 
   always:
 
