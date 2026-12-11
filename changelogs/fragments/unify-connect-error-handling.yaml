@@ -1,3 +1,3 @@
-minor_changes:
-  - all modules - unified connection error handling and standardized connection failure messages.
-  - mariadb_db, mariadb_replication, mariadb_variables - report the underlying connection failure when the configuration file is missing instead of reporting only that the file could not be found.
+bugfixes:
+  - all modules - use a consistent error message when a database connection fails. The message now includes the connector name and version, and the underlying exception. No other module behavior changes.
+  - mariadb_db, mariadb_replication, mariadb_variables - when the configuration file is missing, report the underlying connection exception instead of masking it with a generic file-not-found message.
