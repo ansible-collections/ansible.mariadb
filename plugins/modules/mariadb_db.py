@@ -666,7 +666,6 @@ def main():
     login_password = module.params["login_password"]
     unsafe_login_password = module.params["unsafe_login_password"]
     login_user = module.params["login_user"]
-    login_host = module.params["login_host"]
     ignore_tables = module.params["ignore_tables"]
     for a_table in ignore_tables:
         if a_table == "":
