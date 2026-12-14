@@ -614,7 +614,7 @@ def test_main_requires_at_least_one_filter_before_connect(monkeypatch):
         def unexpected_connect(*args, **kwargs):
             raise AssertionError('connect should not be called')
 
-        monkeypatch.setattr(mariadb_replication_filter_module, 'connect', unexpected_connect)
+        monkeypatch.setattr(mariadb_replication_filter_module, 'connect_cursor', unexpected_connect)
 
         with pytest.raises(AnsibleFailJson) as exc:
             mariadb_replication_filter_module.main()

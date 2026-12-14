@@ -4,9 +4,6 @@
 # Copyright: (c) 2021, Andrew Klychkov <andrew.a.klychkov@gmail.com>
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
-from __future__ import absolute_import, division, print_function
-__metaclass__ = type
-
 DOCUMENTATION = r'''
 ---
 module: mariadb_role
@@ -293,7 +290,7 @@ RETURN = '''#'''
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
-    connect,
+    connect_cursor,
     driver,
     driver_fail_msg,
     common_argument_spec
@@ -709,24 +706,15 @@ def main():
         ),
     )
 
-    login_user = module.params['login_user']
-    login_password = module.params['login_password']
     name = module.params['name']
     state = module.params['state']
     admin = module.params['admin']
     priv = module.params['priv']
-    connect_timeout = module.params['connect_timeout']
-    config_file = module.params['config_file']
     append_privs = module.params['append_privs']
     subtract_privs = module.boolean(module.params['subtract_privs'])
     members = module.params['members']
     append_members = module.params['append_members']
     detach_members = module.params['detach_members']
-    ssl_cert = module.params['client_cert']
-    ssl_key = module.params['client_key']
-    ssl_ca = module.params['ca_cert']
-    check_hostname = module.params['check_hostname']
-    db = ''
     members_must_exist = module.params['members_must_exist']
     column_case_sensitive = module.params['column_case_sensitive']
     sql_log_bin = module.params['sql_log_bin']
@@ -740,19 +728,7 @@ def main():
     if driver is None:
         module.fail_json(msg=driver_fail_msg)
 
-    cursor, db_connection = connect(
-        module,
-        login_user,
-        login_password,
-        config_file,
-        ssl_cert,
-        ssl_key,
-        ssl_ca,
-        db,
-        connect_timeout=connect_timeout,
-        check_hostname=check_hostname,
-        autocommit=True
-    )
+    cursor = connect_cursor(module, db=None, autocommit=True)
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")

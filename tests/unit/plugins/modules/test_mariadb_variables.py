@@ -89,7 +89,7 @@ def module_mocks(monkeypatch):
     cursor = MagicMock()
     mocks = SimpleNamespace(
         warn=MagicMock(),
-        connect=MagicMock(return_value=(cursor, MagicMock())),
+        connect_cursor=MagicMock(return_value=cursor),
         cursor=cursor,
         get_variable=MagicMock(return_value='300'),
         set_variable=MagicMock(),
@@ -97,7 +97,7 @@ def module_mocks(monkeypatch):
 
     monkeypatch.setattr(AnsibleModule, 'warn', mocks.warn)
     monkeypatch.setattr(mariadb_variables, 'driver', DummyDriver)
-    monkeypatch.setattr(mariadb_variables, 'connect', mocks.connect)
+    monkeypatch.setattr(mariadb_variables, 'connect_cursor', mocks.connect_cursor)
     monkeypatch.setattr(mariadb_variables, 'get_variable', mocks.get_variable)
     monkeypatch.setattr(mariadb_variables, 'set_variable', mocks.set_variable)
     monkeypatch.setattr(mariadb_variables, 'executed_queries', [])
@@ -118,7 +118,7 @@ def test_read_returns_current_value(module_mocks):
         run_main()
 
     assert exc_info.value.args[0] == {'msg': '300'}
-    module_mocks.connect.assert_called_once()
+    module_mocks.connect_cursor.assert_called_once()
     module_mocks.get_variable.assert_called_once_with(module_mocks.cursor, 'wait_timeout')
     module_mocks.set_variable.assert_not_called()
     module_mocks.warn.assert_not_called()
@@ -189,7 +189,7 @@ def test_invalid_variable_name_fails_before_connecting(module_mocks):
         'msg': 'invalid variable name "wait_timeout; DROP TABLE mysql.user"',
         'failed': True,
     }
-    module_mocks.connect.assert_not_called()
+    module_mocks.connect_cursor.assert_not_called()
     module_mocks.get_variable.assert_not_called()
     module_mocks.set_variable.assert_not_called()
 

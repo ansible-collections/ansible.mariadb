@@ -421,7 +421,7 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.text.converters import to_native
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
-    connect,
+    connect_cursor,
     driver,
     driver_fail_msg,
     set_session_vars,
@@ -481,8 +481,7 @@ def main():
         supports_check_mode=True,
         mutually_exclusive=(('append_privs', 'subtract_privs'),)
     )
-    login_user = module.params["login_user"]
-    login_password = module.params["login_password"]
+
     user = module.params["name"]
     password = module.params["password"]
     encrypted = module.params["encrypted"]
@@ -491,17 +490,11 @@ def main():
     state = module.params["state"]
     priv = module.params["priv"]
     tls_requires = sanitize_requires(module.params["tls_requires"])
-    connect_timeout = module.params["connect_timeout"]
-    config_file = module.params["config_file"]
     append_privs = module.params["append_privs"]
     subtract_privs = module.params['subtract_privs']
     update_password = module.params['update_password']
     attributes = module.params['attributes']
-    ssl_cert = module.params["client_cert"]
-    ssl_key = module.params["client_key"]
-    ssl_ca = module.params["ca_cert"]
-    check_hostname = module.params["check_hostname"]
-    db = ''
+    db = None
     if module.params["force_context"]:
         db = 'mysql'
     sql_log_bin = module.params["sql_log_bin"]
@@ -540,19 +533,7 @@ def main():
     if attributes:
         module.warn("The 'attributes' option is not supported by MariaDB and is ignored.")
 
-    cursor, db_connection = connect(
-        module,
-        login_user,
-        login_password,
-        config_file,
-        ssl_cert,
-        ssl_key,
-        ssl_ca,
-        db,
-        connect_timeout=connect_timeout,
-        check_hostname=check_hostname,
-        autocommit=True
-    )
+    cursor = connect_cursor(module, db=db, autocommit=True)
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")

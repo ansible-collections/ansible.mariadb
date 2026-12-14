@@ -132,7 +132,7 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.command_resolver i
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     get_server_version,
     common_argument_spec,
-    connect,
+    connect_cursor,
     driver,
     driver_fail_msg,
 )
@@ -289,14 +289,6 @@ def main():
         supports_check_mode=True,
     )
 
-    connect_timeout = module.params['connect_timeout']
-    login_user = module.params['login_user']
-    login_password = module.params['login_password']
-    ssl_cert = module.params['client_cert']
-    ssl_key = module.params['client_key']
-    ssl_ca = module.params['ca_cert']
-    check_hostname = module.params['check_hostname']
-    config_file = module.params['config_file']
     filter_ = module.params['filter']
 
     if filter_:
@@ -305,18 +297,7 @@ def main():
     if driver is None:
         module.fail_json(msg=driver_fail_msg)
 
-    cursor, db_connection = connect(
-        module,
-        login_user,
-        login_password,
-        config_file,
-        ssl_cert,
-        ssl_key,
-        ssl_ca,
-        'mysql',
-        check_hostname=check_hostname,
-        connect_timeout=connect_timeout,
-    )
+    cursor = connect_cursor(module, db='mysql')
 
     server_version = get_server_version(cursor)
 

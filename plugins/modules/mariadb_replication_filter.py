@@ -193,7 +193,7 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.database import ch
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     get_server_version,
     common_argument_spec,
-    connect,
+    connect_cursor,
     driver,
     driver_fail_msg,
 )
@@ -402,28 +402,7 @@ def main():
     desired_filters = {name: module.params[name] for name in FILTER_VALUE_KINDS}
     if not any(values is not None for values in desired_filters.values()):
         module.fail_json(msg='at least one replication filter option must be provided')
-
-    connect_timeout = module.params['connect_timeout']
-    login_user = module.params['login_user']
-    login_password = module.params['login_password']
-    ssl_cert = module.params['client_cert']
-    ssl_key = module.params['client_key']
-    ssl_ca = module.params['ca_cert']
-    check_hostname = module.params['check_hostname']
-    config_file = module.params['config_file']
-
-    cursor, db_connection = connect(
-        module,
-        login_user,
-        login_password,
-        config_file,
-        ssl_cert,
-        ssl_key,
-        ssl_ca,
-        None,
-        connect_timeout=connect_timeout,
-        check_hostname=check_hostname,
-    )
+    cursor = connect_cursor(module)
 
     try:
         module.exit_json(

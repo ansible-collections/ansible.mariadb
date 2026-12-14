@@ -94,7 +94,7 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.text.converters import to_native
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
-    connect,
+    connect_cursor,
     driver,
     driver_fail_msg,
 )
@@ -119,16 +119,6 @@ def main():
     module = AnsibleModule(
         argument_spec=argument_spec
     )
-    user = module.params["login_user"]
-    password = module.params["login_password"]
-    connect_timeout = module.params['connect_timeout']
-    ssl_cert = module.params["client_cert"]
-    ssl_key = module.params["client_key"]
-    ssl_ca = module.params["ca_cert"]
-    check_hostname = module.params["check_hostname"]
-    config_file = module.params['config_file']
-    db = 'mysql'
-
     var = module.params["variable"]
     value = module.params["value"]
 
@@ -145,18 +135,7 @@ def main():
     else:
         warnings.filterwarnings('error', category=driver.Warning)
 
-    cursor, db_connection = connect(
-        module,
-        user,
-        password,
-        config_file,
-        ssl_cert,
-        ssl_key,
-        ssl_ca,
-        db,
-        connect_timeout=connect_timeout,
-        check_hostname=check_hostname
-    )
+    cursor = connect_cursor(module, db='mysql')
 
     var_val = get_variable(cursor, var)
     if var_val is None:

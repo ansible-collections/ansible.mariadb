@@ -161,7 +161,7 @@ from ansible.module_utils.common.text.converters import to_native
 from ansible_collections.ansible.mariadb.plugins.module_utils.database import quote_identifier
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
-    connect,
+    connect_cursor,
     driver,
     driver_fail_msg,
 )
@@ -338,18 +338,7 @@ def main():
     if driver is None:
         module.fail_json(msg=driver_fail_msg)
 
-    cursor, db_connection = connect(
-        module,
-        module.params['login_user'],
-        module.params['login_password'],
-        module.params['config_file'],
-        module.params['client_cert'],
-        module.params['client_key'],
-        module.params['ca_cert'],
-        'mysql',
-        connect_timeout=module.params['connect_timeout'],
-        check_hostname=module.params['check_hostname'],
-    )
+    cursor = connect_cursor(module, db='mysql')
 
     desired_settings = {
         'policy': module.params['policy'],
