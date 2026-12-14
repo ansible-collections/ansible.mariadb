@@ -529,7 +529,6 @@ def main():
     primary_ssl_cipher = module.params["primary_ssl_cipher"]
     primary_ssl_verify_server_cert = module.params["primary_ssl_verify_server_cert"]
     primary_auto_position = module.params["primary_auto_position"]
-
     primary_delay = module.params['primary_delay']
     if module.params.get("primary_use_gtid") == 'disabled':
         primary_use_gtid = 'no'

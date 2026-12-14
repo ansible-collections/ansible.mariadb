@@ -148,7 +148,7 @@ def connect_raw(module, login_user=None, login_password=None, config_file='', ss
             try:
                 cp = parse_from_config_file(config_file)
             except Exception as e:
-                module.fail_json(msg="Failed to parse %s: %s" % (config_file, to_native(e)))
+                return module.fail_json(msg=f"Failed to parse {config_file}: {to_native(e)}")
 
             # Override some commond defaults with values from config file if needed
             if cp and cp.has_section('client'):
@@ -157,8 +157,9 @@ def connect_raw(module, login_user=None, login_password=None, config_file='', ss
                     module.params['login_port'] = cp.getint('client', 'port', fallback=module.params['login_port'])
                 except Exception as e:
                     if "got an unexpected keyword argument 'fallback'" in e.message:
-                        module.fail_json(msg='To use config_overrides_defaults, '
-                                             'it needs Python 3.5+ as the default interpreter on a target host')
+                        msg = ('To use config_overrides_defaults, it needs '
+                               'Python 3.5+ as the default interpreter on a target host')
+                        return module.fail_json(msg=msg)
 
     if ssl_ca is not None or ssl_key is not None or ssl_cert is not None or check_hostname is not None:
         config['ssl'] = {}

@@ -135,7 +135,6 @@ options:
     type: bool
     default: false
     version_added: '0.1.0'
-
   chdir:
     description:
     - Changes the current working directory.
