@@ -731,7 +731,7 @@ def main():
     if driver is None:
         module.fail_json(msg=driver_fail_msg)
 
-    cursor = connect_cursor(module, db=None, autocommit=True)
+    cursor = connect_cursor(module, autocommit=True)
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")
