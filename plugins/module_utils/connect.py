@@ -124,7 +124,7 @@ def connect(module, db=None, autocommit=False):
                f'{connector_version}, check login user and login_password are '
                f'correct or {module.params["config_file"]} has the credentials. '
                f'Exception message: {to_native(e)}')
-        return module.fail_json(msg)
+        return module.fail_json(msg=msg)
 
 
 # Only mariadb_query needs the connection to manage transactions explicitly.
