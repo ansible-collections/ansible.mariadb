@@ -108,7 +108,7 @@ def test_connect_reports_canonical_error():
     with patch(CONNECT_RAW_PATH, side_effect=Exception('access denied')), \
             patch(GET_CONNECTOR_NAME_PATH, return_value='pymysql'), \
             patch(GET_CONNECTOR_VERSION_PATH, return_value='1.1.0'):
-        connect(module, 'user', 'password')
+        connect(module)
 
     module.fail_json.assert_called_once_with(
         'unable to connect to database using pymysql 1.1.0, check login user '
