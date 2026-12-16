@@ -127,8 +127,15 @@ def connect(module, db=None, autocommit=False):
         return module.fail_json(msg=msg)
 
 
-# Only mariadb_query needs the connection to manage transactions explicitly.
 def connect_cursor(module, db=None, autocommit=False):
+    """Return a database cursor.
+
+    The db and autocommit arguments are passed through to connect().
+    This helper is intended for modules that do not need the database
+    connection object. Only mariadb_query needs that object to manage
+    transactions explicitly. Returning only the cursor also avoids an
+    unused db_connection variable in callers.
+    """
     return connect(module, db=db, autocommit=autocommit)[0]
 
 
