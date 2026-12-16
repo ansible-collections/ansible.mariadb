@@ -133,8 +133,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     get_server_version,
     common_argument_spec,
     connect_cursor,
-    driver,
-    driver_fail_msg,
 )
 
 
@@ -293,9 +291,6 @@ def main():
 
     if filter_:
         filter_ = [item.strip() for item in filter_]
-
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
 
     cursor = connect_cursor(module, db='mysql')
 

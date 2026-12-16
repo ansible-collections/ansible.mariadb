@@ -266,8 +266,6 @@ from ansible.module_utils.common.text.converters import to_native
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect_cursor,
-    driver,
-    driver_fail_msg,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.perf_schema import (
     SECTION_DEFINITIONS,
@@ -371,9 +369,6 @@ def main():
         required_one_of=[('instruments', 'consumers', 'actors', 'objects')],
         supports_check_mode=True,
     )
-
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
 
     cursor = connect_cursor(module, autocommit=True)
 

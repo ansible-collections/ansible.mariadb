@@ -194,8 +194,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     get_server_version,
     common_argument_spec,
     connect_cursor,
-    driver,
-    driver_fail_msg,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.version import LooseVersion
 
@@ -395,9 +393,6 @@ def main():
         argument_spec=argument_spec,
         supports_check_mode=True,
     )
-
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
 
     desired_filters = {name: module.params[name] for name in FILTER_VALUE_KINDS}
     if not any(values is not None for values in desired_filters.values()):

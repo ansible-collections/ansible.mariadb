@@ -302,7 +302,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     get_server_version,
     connect_cursor,
     driver,
-    driver_fail_msg,
     common_argument_spec,
 )
 from ansible.module_utils.common.text.converters import to_native
@@ -538,10 +537,6 @@ def main():
     channel = module.params['channel']
     fail_on_error = module.params['fail_on_error']
 
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
-    else:
-        warnings.filterwarnings('error', category=driver.Warning)
     cursor = connect_cursor(module)
 
     server_version = get_server_version(cursor)

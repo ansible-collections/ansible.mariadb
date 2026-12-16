@@ -314,7 +314,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect_cursor,
     driver,
-    driver_fail_msg,
     get_connector_name,
     get_connector_version,
     get_server_version,
@@ -756,9 +755,6 @@ def main():
 
     if exclude_fields:
         exclude_fields = set([f.strip() for f in exclude_fields])
-
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
 
     connector_name = get_connector_name(driver)
     connector_version = get_connector_version(driver)

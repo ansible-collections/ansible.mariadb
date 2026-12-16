@@ -138,8 +138,6 @@ from ansible.module_utils.common.text.converters import (
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect_cursor,
-    driver,
-    driver_fail_msg,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.database import (
     quote_identifier,
@@ -282,8 +280,6 @@ def main():
         supports_check_mode=True,
     )
 
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
     cursor = connect_cursor(module, db='mysql')
 
     desired_settings = {

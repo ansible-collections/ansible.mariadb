@@ -347,8 +347,6 @@ import shlex
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     connect_cursor,
-    driver,
-    driver_fail_msg,
     common_argument_spec,
     get_server_version,
 )
@@ -642,9 +640,6 @@ def main():
         argument_spec=argument_spec,
         supports_check_mode=True,
     )
-
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
 
     db = module.params["name"]
     if not db:

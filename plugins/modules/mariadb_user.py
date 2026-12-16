@@ -423,7 +423,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect_cursor,
     driver,
-    driver_fail_msg,
     set_session_vars,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.database import (
@@ -514,9 +513,6 @@ def main():
 
     if priv and isinstance(priv, dict):
         priv = convert_priv_dict_to_str(priv)
-
-    if driver is None:
-        return module.fail_json(msg=driver_fail_msg)
 
     if password_expire_interval and password_expire_interval < 1:
         return module.fail_json(msg="password_expire_interval value \

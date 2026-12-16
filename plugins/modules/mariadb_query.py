@@ -151,8 +151,6 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect,
-    driver,
-    driver_fail_msg,
     set_session_vars,
 )
 from ansible.module_utils.common.text.converters import to_native
@@ -229,9 +227,6 @@ def main():
         arguments = module.params["named_args"]
     else:
         arguments = None
-
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
 
     cursor, db_connection = connect(module, db=db, autocommit=autocommit)
 

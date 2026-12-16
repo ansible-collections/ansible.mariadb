@@ -294,8 +294,6 @@ RETURN = '''#'''
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     connect_cursor,
-    driver,
-    driver_fail_msg,
     common_argument_spec
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
@@ -727,9 +725,6 @@ def main():
 
     if priv and isinstance(priv, dict):
         priv = convert_priv_dict_to_str(priv)
-
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
 
     cursor = connect_cursor(module, autocommit=True)
 

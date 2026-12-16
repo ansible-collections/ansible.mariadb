@@ -95,8 +95,6 @@ from ansible.module_utils.common.text.converters import to_native
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect_cursor,
-    driver,
-    driver_fail_msg,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.variable import (
     convert_bool,
@@ -130,10 +128,6 @@ def main():
         return module.fail_json(msg="Cannot run without variable to operate with")
     if match('^[0-9A-Za-z_.]+$', var) is None:
         return module.fail_json(msg=f'invalid variable name "{var}"')
-    if driver is None:
-        return module.fail_json(msg=driver_fail_msg)
-    else:
-        warnings.filterwarnings('error', category=driver.Warning)
 
     cursor = connect_cursor(module, db='mysql')
 
