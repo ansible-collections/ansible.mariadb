@@ -104,3 +104,97 @@
     name: '{{ db_to_create }}'
     state: absent
     check_implicit_admin: yes
+
+- name: Config overrides for command-line clients | Create valid config file
+  ansible.builtin.copy:
+    dest: '{{ config_file }}'
+    content: |
+      [client]
+      host = {{ mariadb_host }}
+      port = {{ mariadb_primary_port }}
+    mode: '0600'
+
+- name: Config overrides for command-line clients | Create test database
+  ansible.mariadb.mariadb_db:
+    login_user: '{{ mariadb_user }}'
+    login_password: '{{ mariadb_password }}'
+    login_host: '{{ mariadb_host }}'
+    login_port: '{{ mariadb_primary_port }}'
+    name: '{{ db_to_create }}'
+    state: present
+    check_implicit_admin: true
+  register: result
+
+- name: Config overrides for command-line clients | Assert database creation
+  ansible.builtin.assert:
+    that:
+      - result is changed
+
+- name: Config overrides for command-line clients | Dump through overridden host and port
+  ansible.mariadb.mariadb_db:
+    login_user: '{{ mariadb_user }}'
+    login_password: '{{ mariadb_password }}'
+    login_host: '{{ fake_host }}'
+    login_port: '{{ fake_port }}'
+    config_file: '{{ config_file }}'
+    config_overrides_defaults: true
+    name: '{{ db_to_create }}'
+    state: dump
+    target: '{{ playbook_dir }}/config_overrides.sql'
+  register: result
+
+- name: Config overrides for command-line clients | Assert dump succeeded
+  ansible.builtin.assert:
+    that:
+      - result is changed
+
+- name: Config overrides for command-line clients | Import through overridden host and port
+  ansible.mariadb.mariadb_db:
+    login_user: '{{ mariadb_user }}'
+    login_password: '{{ mariadb_password }}'
+    login_host: '{{ fake_host }}'
+    login_port: '{{ fake_port }}'
+    config_file: '{{ config_file }}'
+    config_overrides_defaults: true
+    name: '{{ db_to_create }}'
+    state: import
+    target: '{{ playbook_dir }}/config_overrides.sql'
+  register: result
+
+- name: Config overrides for command-line clients | Assert import succeeded
+  ansible.builtin.assert:
+    that:
+      - result is changed
+
+- name: Config overrides for command-line clients | Verify database exists
+  ansible.mariadb.mariadb_query:
+    login_user: '{{ mariadb_user }}'
+    login_password: '{{ mariadb_password }}'
+    login_host: '{{ mariadb_host }}'
+    login_port: '{{ mariadb_primary_port }}'
+    check_implicit_admin: true
+    query: "SHOW DATABASES LIKE '{{ db_to_create }}'"
+  register: result
+
+- name: Config overrides for command-line clients | Assert imported database exists
+  ansible.builtin.assert:
+    that:
+      - result.query_result[0] | length == 1
+
+- name: Config overrides for command-line clients | Clean up database
+  ansible.mariadb.mariadb_db:
+    login_user: '{{ mariadb_user }}'
+    login_password: '{{ mariadb_password }}'
+    login_host: '{{ mariadb_host }}'
+    login_port: '{{ mariadb_primary_port }}'
+    name: '{{ db_to_create }}'
+    state: absent
+    check_implicit_admin: true
+
+- name: Config overrides for command-line clients | Remove test files
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: absent
+  loop:
+    - '{{ config_file }}'
+    - '{{ playbook_dir }}/config_overrides.sql'

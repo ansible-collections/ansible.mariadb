@@ -50,6 +50,15 @@ options:
       - To prevent the default config file from being read, set I(config_file) to be an empty string.
     type: path
     default: '~/.my.cnf'
+  config_overrides_defaults:
+    description:
+      - If V(true), C(host) and C(port) from the C([client]) section of O(config_file)
+        override O(login_host) and O(login_port), including values explicitly set in a task.
+      - If V(false), the module's O(login_host) and O(login_port) values are used instead.
+      - It needs Python 3.5+ as the default interpreter on a target host.
+    type: bool
+    default: false
+    version_added: '7.0.0'
   ca_cert:
     description:
       - The path to a Certificate Authority (CA) certificate. This option, if used, must specify the same certificate

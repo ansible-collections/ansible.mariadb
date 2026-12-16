@@ -135,15 +135,6 @@ options:
     type: bool
     default: false
     version_added: '0.1.0'
-  config_overrides_defaults:
-    description:
-      - If C(yes), connection parameters from I(config_file) will override the default
-        values of I(login_host) and I(login_port) parameters.
-      - Used when I(stat) is C(present) or C(absent), ignored otherwise.
-      - It needs Python 3.5+ as the default interpreter on a target host.
-    type: bool
-    default: false
-    version_added: '0.1.0'
   chdir:
     description:
     - Changes the current working directory.
@@ -215,6 +206,16 @@ EXAMPLES = r'''
       - foo
       - bar
     state: present
+
+# The [client] section of /etc/mariadb/client.cnf contains user, password,
+# host = db.internal.example and port = 3307.
+- name: Dump a database using credentials and endpoint from the config file
+  ansible.mariadb.mariadb_db:
+    config_file: /etc/mariadb/client.cnf
+    config_overrides_defaults: true
+    name: app
+    state: dump
+    target: /tmp/app.sql
 
 # Copy database dump file to remote host and restore it to database 'my_db'
 - name: Copy database dump file
@@ -345,9 +346,7 @@ import shlex
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
-    connect,
-    driver,
-    driver_fail_msg,
+    connect_cursor,
     common_argument_spec,
     get_server_version,
 )
@@ -632,7 +631,6 @@ def main():
         use_shell=dict(type='bool', default=False),
         unsafe_login_password=dict(type='bool', default=False, no_log=True),
         restrict_config_file=dict(type='bool', default=False),
-        config_overrides_defaults=dict(type='bool', default=False),
         chdir=dict(type='path'),
         pipefail=dict(type='bool', default=True),
         sql_log_bin=dict(type='bool', default=True),
@@ -642,9 +640,6 @@ def main():
         argument_spec=argument_spec,
         supports_check_mode=True,
     )
-
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
 
     db = module.params["name"]
     if not db:
@@ -662,13 +657,10 @@ def main():
     ssl_cert = module.params["client_cert"]
     ssl_key = module.params["client_key"]
     ssl_ca = module.params["ca_cert"]
-    check_hostname = module.params["check_hostname"]
-    connect_timeout = module.params['connect_timeout']
     config_file = module.params['config_file']
     login_password = module.params["login_password"]
     unsafe_login_password = module.params["unsafe_login_password"]
     login_user = module.params["login_user"]
-    login_host = module.params["login_host"]
     ignore_tables = module.params["ignore_tables"]
     for a_table in ignore_tables:
         if a_table == "":
@@ -682,7 +674,6 @@ def main():
     dump_extra_args = module.params["dump_extra_args"]
     use_shell = module.params["use_shell"]
     restrict_config_file = module.params["restrict_config_file"]
-    config_overrides_defaults = module.params['config_overrides_defaults']
     chdir = module.params['chdir']
     pipefail = module.params['pipefail']
     sql_log_bin = module.params["sql_log_bin"]
@@ -706,17 +697,11 @@ def main():
     else:
         if db == ['all']:
             module.fail_json(msg="name is not allowed to equal 'all' unless state equals import, or dump.")
-    try:
-        cursor, db_conn = connect(module, login_user, login_password, config_file,
-                                  ssl_cert, ssl_key, ssl_ca,
-                                  connect_timeout=connect_timeout, check_hostname=check_hostname,
-                                  config_overrides_defaults=config_overrides_defaults)
-    except Exception as e:
-        if os.path.exists(config_file):
-            module.fail_json(msg="unable to connect to database, check login_user and login_password are correct or %s has the credentials. "
-                                 "Exception message: %s" % (config_file, to_native(e)))
-        else:
-            module.fail_json(msg="unable to find %s. Exception message: %s" % (config_file, to_native(e)))
+    cursor = connect_cursor(module)
+
+    # Refresh values read from the config file for the command-line clients.
+    login_host = module.params["login_host"]
+    login_port = module.params["login_port"]
 
     # The dump and import operations authenticate through command line clients. connect()
     # set this option to False when root/nopassword fails, so these clients use the same

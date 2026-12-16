@@ -97,6 +97,14 @@ EXAMPLES = r'''
       id_val: 1
       story_val: test
 
+# The [client] section of /etc/mariadb/client.cnf contains user, password,
+# host = db.internal.example and port = 3307.
+- name: Query MariaDB using credentials and endpoint from the config file
+  ansible.mariadb.mariadb_query:
+    config_file: /etc/mariadb/client.cnf
+    config_overrides_defaults: true
+    query: SELECT VERSION() AS version
+
 - name: Run several insert queries against db test_db in single transaction
   ansible.mariadb.mariadb_query:
     login_db: test_db
@@ -144,7 +152,6 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect,
     driver,
-    driver_fail_msg,
     set_session_vars,
 )
 from ansible.module_utils.common.text.converters import to_native
@@ -197,14 +204,6 @@ def main():
     )
 
     db = module.params['login_db']
-    connect_timeout = module.params['connect_timeout']
-    login_user = module.params['login_user']
-    login_password = module.params['login_password']
-    ssl_cert = module.params['client_cert']
-    ssl_key = module.params['client_key']
-    ssl_ca = module.params['ca_cert']
-    check_hostname = module.params['check_hostname']
-    config_file = module.params['config_file']
     query = module.params["query"]
     session_vars = module.params["session_vars"]
 
@@ -230,20 +229,7 @@ def main():
     else:
         arguments = None
 
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
-
-    # Connect to DB:
-    try:
-        cursor, db_connection = connect(module, login_user, login_password,
-                                        config_file, ssl_cert, ssl_key, ssl_ca, db,
-                                        check_hostname=check_hostname,
-                                        connect_timeout=connect_timeout,
-                                        autocommit=autocommit)
-    except Exception as e:
-        module.fail_json(msg="unable to connect to database, check login_user and "
-                             "login_password are correct or %s has the credentials. "
-                             "Exception message: %s" % (config_file, to_native(e)))
+    cursor, db_connection = connect(module, db=db, autocommit=autocommit)
 
     # Set defaults:
     changed = False

@@ -161,9 +161,7 @@ from ansible.module_utils.common.text.converters import to_native
 from ansible_collections.ansible.mariadb.plugins.module_utils.database import quote_identifier
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
-    connect,
-    driver,
-    driver_fail_msg,
+    connect_cursor,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.variable import (
     convert_bool,
@@ -335,28 +333,7 @@ def main():
         supports_check_mode=True,
     )
 
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
-
-    try:
-        cursor, _db_conn = connect(
-            module,
-            module.params['login_user'],
-            module.params['login_password'],
-            module.params['config_file'],
-            module.params['client_cert'],
-            module.params['client_key'],
-            module.params['ca_cert'],
-            'mysql',
-            connect_timeout=module.params['connect_timeout'],
-            check_hostname=module.params['check_hostname'],
-        )
-    except Exception as exc:
-        module.fail_json(
-            msg="unable to connect to database, check login_user and "
-                "login_password are correct or %s has the credentials. "
-                "Exception message: %s" % (module.params['config_file'], to_native(exc))
-        )
+    cursor = connect_cursor(module, db='mysql')
 
     desired_settings = {
         'policy': module.params['policy'],

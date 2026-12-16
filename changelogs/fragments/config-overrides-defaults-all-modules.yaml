@@ -1,0 +1,2 @@
+minor_changes:
+  - config_overrides_defaults - add support for this connection option in all modules. Was only available in ``ansible.mariadb.mariadb_db``.

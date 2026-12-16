@@ -292,7 +292,6 @@ queries:
   version_added: '0.1.0'
 '''
 
-import os
 import warnings
 
 from ansible.module_utils.basic import AnsibleModule
@@ -301,9 +300,8 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.command_resolver i
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     get_server_version,
-    connect,
+    connect_cursor,
     driver,
-    driver_fail_msg,
     common_argument_spec,
 )
 from ansible.module_utils.common.text.converters import to_native
@@ -530,12 +528,6 @@ def main():
     primary_ssl_cipher = module.params["primary_ssl_cipher"]
     primary_ssl_verify_server_cert = module.params["primary_ssl_verify_server_cert"]
     primary_auto_position = module.params["primary_auto_position"]
-    ssl_cert = module.params["client_cert"]
-    ssl_key = module.params["client_key"]
-    ssl_ca = module.params["ca_cert"]
-    check_hostname = module.params["check_hostname"]
-    connect_timeout = module.params['connect_timeout']
-    config_file = module.params['config_file']
     primary_delay = module.params['primary_delay']
     if module.params.get("primary_use_gtid") == 'disabled':
         primary_use_gtid = 'no'
@@ -545,25 +537,7 @@ def main():
     channel = module.params['channel']
     fail_on_error = module.params['fail_on_error']
 
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
-    else:
-        warnings.filterwarnings('error', category=driver.Warning)
-
-    login_password = module.params["login_password"]
-    login_user = module.params["login_user"]
-
-    try:
-        cursor, db_conn = connect(module, login_user, login_password, config_file,
-                                  ssl_cert, ssl_key, ssl_ca, None,
-                                  connect_timeout=connect_timeout, check_hostname=check_hostname)
-    except Exception as e:
-        if os.path.exists(config_file):
-            module.fail_json(msg="unable to connect to database, check login_user and "
-                                 "login_password are correct or %s has the credentials. "
-                                 "Exception message: %s" % (config_file, to_native(e)))
-        else:
-            module.fail_json(msg="unable to find %s. Exception message: %s" % (config_file, to_native(e)))
+    cursor = connect_cursor(module)
 
     server_version = get_server_version(cursor)
     command_resolver = CommandResolver(server_version)

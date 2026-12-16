@@ -293,9 +293,7 @@ RETURN = '''#'''
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
-    connect,
-    driver,
-    driver_fail_msg,
+    connect_cursor,
     common_argument_spec
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
@@ -709,24 +707,15 @@ def main():
         ),
     )
 
-    login_user = module.params['login_user']
-    login_password = module.params['login_password']
     name = module.params['name']
     state = module.params['state']
     admin = module.params['admin']
     priv = module.params['priv']
-    connect_timeout = module.params['connect_timeout']
-    config_file = module.params['config_file']
     append_privs = module.params['append_privs']
     subtract_privs = module.boolean(module.params['subtract_privs'])
     members = module.params['members']
     append_members = module.params['append_members']
     detach_members = module.params['detach_members']
-    ssl_cert = module.params['client_cert']
-    ssl_key = module.params['client_key']
-    ssl_ca = module.params['ca_cert']
-    check_hostname = module.params['check_hostname']
-    db = ''
     members_must_exist = module.params['members_must_exist']
     column_case_sensitive = module.params['column_case_sensitive']
     sql_log_bin = module.params['sql_log_bin']
@@ -737,19 +726,7 @@ def main():
     if priv and isinstance(priv, dict):
         priv = convert_priv_dict_to_str(priv)
 
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
-
-    try:
-        cursor, db_conn = connect(module, login_user, login_password, config_file,
-                                  ssl_cert, ssl_key, ssl_ca, db,
-                                  connect_timeout=connect_timeout,
-                                  check_hostname=check_hostname, autocommit=True)
-    except Exception as e:
-        module.fail_json(msg='unable to connect to database, '
-                             'check login_user and login_password '
-                             f'are correct or {config_file} has the credentials. '
-                             f'Exception message: {to_native(e)}')
+    cursor = connect_cursor(module, autocommit=True)
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")

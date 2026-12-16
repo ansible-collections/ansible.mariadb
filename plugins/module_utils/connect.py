@@ -10,7 +10,6 @@
 # Simplified BSD License (see simplified_bsd.txt or https://opensource.org/licenses/BSD-2-Clause)
 
 from __future__ import (absolute_import, division, print_function)
-from functools import reduce
 __metaclass__ = type
 
 import os
@@ -36,6 +35,7 @@ driver_fail_msg = ('A MariaDB module is required: for Python 2.7 either PyMySQL,
                    'the intended Python version.')
 
 from ansible_collections.ansible.mariadb.plugins.module_utils.database import quote_identifier
+from ansible_collections.ansible.mariadb.plugins.module_utils.version import LooseVersion
 
 
 def get_connector_name(connector):
@@ -84,9 +84,7 @@ def parse_from_config_file(cnf):
     return cp
 
 
-def connect(module, login_user=None, login_password=None, config_file='', ssl_cert=None,
-            ssl_key=None, ssl_ca=None, db=None, connect_timeout=30,
-            autocommit=False, config_overrides_defaults=False, check_hostname=None):
+def connect(module, db=None, autocommit=False):
     """Connect to the server.
 
     When the check_implicit_admin option is set, a root/nopassword login is tried first.
@@ -95,24 +93,58 @@ def connect(module, login_user=None, login_password=None, config_file='', ssl_ce
     cleared on fallback so callers can select matching credentials for command line clients
     without probing the server again.
     """
+    connection_args = {
+        'login_user': module.params['login_user'],
+        'login_password': module.params['login_password'],
+        'config_file': module.params['config_file'],
+        'ssl_cert': module.params['client_cert'],
+        'ssl_key': module.params['client_key'],
+        'ssl_ca': module.params['ca_cert'],
+        'db': db,
+        'connect_timeout': module.params['connect_timeout'],
+        'autocommit': autocommit,
+        'config_overrides_defaults': module.params['config_overrides_defaults'],
+        'check_hostname': module.params['check_hostname'],
+    }
+
     if module.params['check_implicit_admin']:
         try:
-            return connect_raw(module, 'root', '', config_file, ssl_cert, ssl_key, ssl_ca, db,
-                               connect_timeout=connect_timeout, autocommit=autocommit,
-                               config_overrides_defaults=config_overrides_defaults,
-                               check_hostname=check_hostname)
+            implicit_admin_args = connection_args.copy()
+            implicit_admin_args.update(login_user='root', login_password='')
+            return connect_raw(module, **implicit_admin_args)
         except Exception:
             module.params['check_implicit_admin'] = False
 
-    return connect_raw(module, login_user, login_password, config_file, ssl_cert, ssl_key, ssl_ca, db,
-                       connect_timeout=connect_timeout, autocommit=autocommit,
-                       config_overrides_defaults=config_overrides_defaults,
-                       check_hostname=check_hostname)
+    try:
+        return connect_raw(module, **connection_args)
+    except Exception as e:
+        connector_name = get_connector_name(driver)
+        connector_version = get_connector_version(driver)
+        msg = (f'unable to connect to database using {connector_name} '
+               f'{connector_version}, check login user and login_password are '
+               f'correct or {module.params["config_file"]} has the credentials. '
+               f'Exception message: {to_native(e)}')
+        return module.fail_json(msg=msg)
+
+
+def connect_cursor(module, db=None, autocommit=False):
+    """Return a database cursor.
+
+    The db and autocommit arguments are passed through to connect().
+    This helper is intended for modules that do not need the database
+    connection object. Only mariadb_query needs that object to manage
+    transactions explicitly. Returning only the cursor also avoids an
+    unused db_connection variable in callers.
+    """
+    return connect(module, db=db, autocommit=autocommit)[0]
 
 
 def connect_raw(module, login_user=None, login_password=None, config_file='', ssl_cert=None,
                 ssl_key=None, ssl_ca=None, db=None, connect_timeout=30,
                 autocommit=False, config_overrides_defaults=False, check_hostname=None):
+    if driver is None:
+        return module.fail_json(msg=driver_fail_msg)
+
     config = {}
 
     if config_file and os.path.exists(config_file):
@@ -122,7 +154,7 @@ def connect_raw(module, login_user=None, login_password=None, config_file='', ss
             try:
                 cp = parse_from_config_file(config_file)
             except Exception as e:
-                module.fail_json(msg="Failed to parse %s: %s" % (config_file, to_native(e)))
+                return module.fail_json(msg=f"Failed to parse {config_file}: {to_native(e)}")
 
             # Override some commond defaults with values from config file if needed
             if cp and cp.has_section('client'):
@@ -131,8 +163,9 @@ def connect_raw(module, login_user=None, login_password=None, config_file='', ss
                     module.params['login_port'] = cp.getint('client', 'port', fallback=module.params['login_port'])
                 except Exception as e:
                     if "got an unexpected keyword argument 'fallback'" in e.message:
-                        module.fail_json(msg='To use config_overrides_defaults, '
-                                             'it needs Python 3.5+ as the default interpreter on a target host')
+                        msg = ('To use config_overrides_defaults, it needs '
+                               'Python 3.5+ as the default interpreter on a target host')
+                        return module.fail_json(msg=msg)
 
     if ssl_ca is not None or ssl_key is not None or ssl_cert is not None or check_hostname is not None:
         config['ssl'] = {}
@@ -159,13 +192,14 @@ def connect_raw(module, login_user=None, login_password=None, config_file='', ss
         config['database'] = db
     if connect_timeout is not None:
         config['connect_timeout'] = connect_timeout
-    if check_hostname is not None:
-        if get_connector_name(driver) == 'pymysql':
-            version_tuple = (n for n in driver.__version__.split('.') if n != 'None')
-            if reduce(lambda x, y: int(x) * 100 + int(y), version_tuple) >= 711:
-                config['ssl']['check_hostname'] = check_hostname
-            else:
-                module.fail_json(msg='To use check_hostname, pymysql >= 0.7.11 is required on the target host')
+    if check_hostname is not None and get_connector_name(driver) == 'pymysql':
+        version = LooseVersion(get_connector_version(driver))
+        if version >= LooseVersion('0.7.11'):
+            config['ssl']['check_hostname'] = check_hostname
+        else:
+            return module.fail_json(
+                msg='To use check_hostname, pymysql >= 0.7.11 is required on the target host'
+            )
 
     if get_connector_name(driver) == 'pymysql':
         # In case of PyMySQL driver:
@@ -199,24 +233,27 @@ def connect_raw(module, login_user=None, login_password=None, config_file='', ss
 
     # Dictionary cursors are used for all internal database access,
     # so rows are accessed by column name instead of position.
-    return db_connection.cursor(**{_cursor_param: driver.cursors.DictCursor}), db_connection
+    # The driver and its cursor keyword are selected together above; linter
+    # cannot narrow either one to the connector chosen at runtime, so add type: ignore.
+    return db_connection.cursor(**{_cursor_param: driver.cursors.DictCursor}), db_connection  # type: ignore
 
 
 def common_argument_spec():
-    return dict(
-        login_user=dict(type='str', default=None),
-        login_password=dict(type='str', no_log=True),
-        login_host=dict(type='str', default='localhost'),
-        login_port=dict(type='int', default=3306),
-        login_unix_socket=dict(type='str'),
-        config_file=dict(type='path', default='~/.my.cnf'),
-        connect_timeout=dict(type='int', default=30),
-        client_cert=dict(type='path', aliases=['ssl_cert']),
-        client_key=dict(type='path', aliases=['ssl_key']),
-        ca_cert=dict(type='path', aliases=['ssl_ca']),
-        check_hostname=dict(type='bool', default=None),
-        check_implicit_admin=dict(type='bool', default=False),
-    )
+    return {
+        'login_user': {'type': 'str', 'default': None},
+        'login_password': {'type': 'str', 'no_log': True},
+        'login_host': {'type': 'str', 'default': 'localhost'},
+        'login_port': {'type': 'int', 'default': 3306},
+        'login_unix_socket': {'type': 'str'},
+        'config_file': {'type': 'path', 'default': '~/.my.cnf'},
+        'connect_timeout': {'type': 'int', 'default': 30},
+        'config_overrides_defaults': {'type': 'bool', 'default': False},
+        'client_cert': {'type': 'path', 'aliases': ['ssl_cert']},
+        'client_key': {'type': 'path', 'aliases': ['ssl_key']},
+        'ca_cert': {'type': 'path', 'aliases': ['ssl_ca']},
+        'check_hostname': {'type': 'bool', 'default': None},
+        'check_implicit_admin': {'type': 'bool', 'default': False},
+    }
 
 
 def get_server_version(cursor):

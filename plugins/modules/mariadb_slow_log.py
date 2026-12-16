@@ -137,9 +137,7 @@ from ansible.module_utils.common.text.converters import (
 
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
-    connect,
-    driver,
-    driver_fail_msg,
+    connect_cursor,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.database import (
     quote_identifier,
@@ -282,37 +280,7 @@ def main():
         supports_check_mode=True,
     )
 
-    if driver is None:
-        module.fail_json(msg=driver_fail_msg)
-
-    connect_timeout = module.params['connect_timeout']
-    login_user = module.params['login_user']
-    login_password = module.params['login_password']
-    ssl_cert = module.params['client_cert']
-    ssl_key = module.params['client_key']
-    ssl_ca = module.params['ca_cert']
-    check_hostname = module.params['check_hostname']
-    config_file = module.params['config_file']
-
-    try:
-        cursor, _db_conn = connect(
-            module,
-            login_user,
-            login_password,
-            config_file,
-            ssl_cert,
-            ssl_key,
-            ssl_ca,
-            'mysql',
-            connect_timeout=connect_timeout,
-            check_hostname=check_hostname,
-        )
-    except Exception as e:
-        return module.fail_json(
-            msg="unable to connect to database, check login_user and "
-                f"login_password are correct or {config_file} has the credentials. "
-                f"Exception message: {to_native(e)}"
-        )
+    cursor = connect_cursor(module, db='mysql')
 
     desired_settings = {
         'enabled': module.params['enabled'],
