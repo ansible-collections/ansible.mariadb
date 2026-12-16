@@ -111,7 +111,7 @@ def test_connect_reports_canonical_error():
         connect(module)
 
     module.fail_json.assert_called_once_with(
-        'unable to connect to database using pymysql 1.1.0, check login user '
+        msg='unable to connect to database using pymysql 1.1.0, check login user '
         'and login_password are correct or ~/.my.cnf has the credentials. '
         'Exception message: access denied'
     )
