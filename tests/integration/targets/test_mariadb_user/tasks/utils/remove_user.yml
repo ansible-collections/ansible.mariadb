@@ -9,4 +9,4 @@
     name: "{{ user_name }}"
     host_all: true
     state: absent
-  ignore_errors: true
+  failed_when: false

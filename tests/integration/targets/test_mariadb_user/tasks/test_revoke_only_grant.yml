@@ -30,7 +30,7 @@
     - name: Revoke only grants | Assert that db_user1 only have one priv left
       assert:
         that:
-          - result is not failed
+          - result is succeeded
           - result is changed
 
     - name: Revoke only grants | Update db_user1 again to test idempotence

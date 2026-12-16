@@ -169,13 +169,9 @@
         host_all: yes
         password: '{{ user_password_1 }}'
       register: result
-      ignore_errors: true
-
-    - name: check fail message
-      assert:
-        that:
-          - result is failed
-          - result.msg is search('priv parameter must be str or dict')
+      failed_when: >-
+        result is succeeded
+        or 'priv parameter must be str or dict' not in result.msg
 
     - name: Change SELECT to INSERT for user access to database via wildcard
       mariadb_user:
