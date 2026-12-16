@@ -191,7 +191,6 @@ def test_main_returns_configure_result(monkeypatch):
     ):
         monkeypatch.setattr(AnsibleModule, 'exit_json', exit_json)
         monkeypatch.setattr(AnsibleModule, 'fail_json', fail_json)
-        monkeypatch.setattr(mariadb_password_policy, 'driver', object())
         monkeypatch.setattr(mariadb_password_policy, 'connect_cursor', lambda *args, **kwargs: MagicMock())
 
         def fake_configure(self, desired_settings, mode='global', check_mode=False):

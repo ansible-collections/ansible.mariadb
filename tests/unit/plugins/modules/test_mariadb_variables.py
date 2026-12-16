@@ -36,10 +36,6 @@ class AnsibleFailJson(Exception):
     pass
 
 
-class DummyDriver:
-    Warning = Warning
-
-
 def exit_json(*args, **kwargs):
     raise AnsibleExitJson(kwargs)
 
@@ -96,7 +92,6 @@ def module_mocks(monkeypatch):
     )
 
     monkeypatch.setattr(AnsibleModule, 'warn', mocks.warn)
-    monkeypatch.setattr(mariadb_variables, 'driver', DummyDriver)
     monkeypatch.setattr(mariadb_variables, 'connect_cursor', mocks.connect_cursor)
     monkeypatch.setattr(mariadb_variables, 'get_variable', mocks.get_variable)
     monkeypatch.setattr(mariadb_variables, 'set_variable', mocks.set_variable)
