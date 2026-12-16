@@ -151,6 +151,7 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     common_argument_spec,
     connect,
+    driver,
     set_session_vars,
 )
 from ansible.module_utils.common.text.converters import to_native
