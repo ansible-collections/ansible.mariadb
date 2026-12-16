@@ -87,7 +87,6 @@ queries:
   version_added: '0.1.0'
 '''
 
-import warnings
 from re import match
 
 from ansible.module_utils.basic import AnsibleModule
