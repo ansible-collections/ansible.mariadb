@@ -56,8 +56,6 @@ options:
         override O(login_host) and O(login_port), including values explicitly set in a task.
       - If V(false), the module's O(login_host) and O(login_port) values are used instead.
       - It needs Python 3.5+ as the default interpreter on a target host.
-      - Added in 0.1.0 for M(ansible.mariadb.mariadb_db).
-      - Since 7.0.0 supported by all modules.
     type: bool
     default: false
     version_added: '7.0.0'
