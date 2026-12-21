@@ -13,7 +13,7 @@
         name: '{{ user_name_1 }}'
         host_all: true
         state: absent
-      ignore_errors: yes
+      failed_when: false
 
     # Tests with force_context: yes
     # Test user creation
@@ -101,7 +101,7 @@
         name: "{{ user_name_1 }}"
         host_all: true
         state: absent
-      ignore_errors: yes
+      failed_when: false
 
     # Tests with force_context: yes
     # Test user creation

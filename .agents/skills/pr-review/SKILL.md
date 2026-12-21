@@ -90,10 +90,12 @@ Architecture and Type Conversion categories are fully covered by `AGENTS.md` —
 - Sanity checks pass: `ansible-test sanity <changed_file> --docker -v`
 - Unit tests are present for any new or modified logic in `module_utils` or non-trivial module functions. Located under `tests/unit/plugins/`.
 - Integration tests are required for any non-refactoring, non-documentation code change. Located under `tests/integration/targets/<module_name>/`.
+- Integration tests must not use `ignore_errors` to accept expected failures: they make test output noisy and can mask unrelated failures. Assert the expected outcome with `failed_when` on the registered result instead, including error-message checks where practical. Use `failed_when: false` only when a following assertion is needed or for best-effort cleanup. Any genuinely unavoidable `ignore_errors` requires a comment explaining why.
 - Integration test pattern is followed:
   1. Call module → `register: result`
-  2. `ansible.builtin.assert` on `result`
+  2. Assert successful results with `ansible.builtin.assert`; for expected failures, prefer `failed_when` conditions that reject success and unexpected error messages without a redundant assertion task.
   3. Verify DB state using `ansible.mariadb.mariadb_query` → `register: result` → `ansible.builtin.assert`
+- Conditions combined in a `failed_when` list are ANDed; require explicit OR expressions when any unmet expectation must fail the test.
 - Each integration test target has `tests/integration/targets/<name>/meta/main.yml` declaring `setup_controller` as a dependency.
 - Tests cover both the happy path and idempotency (running the same task twice).
 - Tests cover the `state: absent` path where applicable.

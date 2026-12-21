@@ -18,14 +18,10 @@
         password: a_test_password_465
         priv: '*.{{ db_name }}:SELECT'
         state: present
-      ignore_errors: true
       register: result
-
-    - name: Privs issue 465 | Assert output message for current privileges
-      assert:
-        that:
-          - result is failed
-          - result.msg is search('invalid priv string')
-          - result.msg is search('params')
-          - result.msg is search('query')
-          - result.msg is search('exception')
+      failed_when: >-
+        result is succeeded
+        or result.msg is not search('invalid priv string')
+        or result.msg is not search('params')
+        or result.msg is not search('query')
+        or result.msg is not search('exception')

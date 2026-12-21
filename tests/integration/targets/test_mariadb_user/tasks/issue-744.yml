@@ -88,11 +88,11 @@
         <<: *mariadb_params
         name: "{{ user_name_1 }}"
         state: absent
-      ignore_errors: true
+      failed_when: false
 
     - name: Issue-744 | Cleanup - Remove test database
       ansible.mariadb.mariadb_db:
         <<: *mariadb_params
         name: issue744_testdb
         state: absent
-      ignore_errors: true
+      failed_when: false
