@@ -294,7 +294,8 @@ RETURN = '''#'''
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ansible.mariadb.plugins.module_utils.connect import (
     connect_cursor,
-    common_argument_spec
+    common_argument_spec,
+    get_server_version,
 )
 from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
     _privileges_mod,
@@ -304,6 +305,7 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
     privileges_grant,
     privileges_unpack,
 )
+from ansible_collections.ansible.mariadb.plugins.module_utils.version import LooseVersion
 from ansible.module_utils.common.text.converters import to_native
 
 
@@ -362,6 +364,20 @@ def check_users_in_db(module, users, existing_users):
 def filter_existing_users(users, existing_users):
     """Return only users present in existing_users."""
     return [user for user in users if user in existing_users]
+
+
+def server_supports_roles(cursor):
+    """Return True if the server supports roles (MariaDB 10.0.5 or newer)."""
+    return LooseVersion(get_server_version(cursor)) >= LooseVersion('10.0.5')
+
+
+def check_server_supports_roles(module, cursor):
+    """Fail if the server does not support roles."""
+    if not server_supports_roles(cursor):
+        module.fail_json(
+            msg='Roles are not supported by the server. '
+                'Minimal version is MariaDB 10.0.5.'
+        )
 
 
 def role_exists(name):
@@ -727,6 +743,8 @@ def main():
         priv = convert_priv_dict_to_str(priv)
 
     cursor = connect_cursor(module, autocommit=True)
+
+    check_server_supports_roles(module, cursor)
 
     if not sql_log_bin:
         cursor.execute("SET SQL_LOG_BIN=0;")

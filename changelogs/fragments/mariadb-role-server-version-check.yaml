@@ -1,0 +1,2 @@
+bugfixes:
+  - mariadb_role - fail with a clear error message when the server is older than MariaDB 10.0.5, which does not support roles, instead of failing with an SQL error.
