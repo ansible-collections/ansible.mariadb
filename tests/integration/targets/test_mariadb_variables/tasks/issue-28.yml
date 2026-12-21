@@ -51,9 +51,9 @@
         login_port: '{{ mariadb_primary_port }}'
         ca_cert: /tmp/cert.pem
       register: result
-      failed_when:
-        - connector_name == 'pymysql'
-        - result is succeeded
+      failed_when: >-
+        (connector_name == 'pymysql' and result is succeeded) or
+        (connector_name != 'pymysql' and result is failed)
 
     - name: attempt connection with newly created user ignoring hostname
       ansible.mariadb.mariadb_variables:
