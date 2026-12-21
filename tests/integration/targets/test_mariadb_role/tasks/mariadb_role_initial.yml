@@ -20,7 +20,7 @@
       <<: *mariadb_params
       name: test
     register: result
-    failed_when: >
+    failed_when: >-
       srv['version']['major'] < 8 and
       (result is succeeded or result is not search('Roles are not supported by the server'))
 
@@ -1173,7 +1173,7 @@
       members:
         - 'nonexistent@%'
     register: result
-    failed_when: >
+    failed_when: >-
       result is succeeded or
       result.msg is not search('does not exist')
 

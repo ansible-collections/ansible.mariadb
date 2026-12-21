@@ -377,7 +377,7 @@
         <<: *mariadb_params
         flush: true
       register: table_flush_failure
-      failed_when: >
+      failed_when: >-
         table_flush_failure is succeeded or
         'flush requires FILE log_output' not in table_flush_failure.msg
 

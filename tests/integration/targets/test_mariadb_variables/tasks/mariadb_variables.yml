@@ -187,7 +187,7 @@
         variable: max_connect_errors
         value: "1024*4"
       register: result
-      failed_when: >
+      failed_when: >-
         result is succeeded or
         'Incorrect argument type to variable' not in result.msg
 
@@ -200,7 +200,7 @@
         variable: max_connect_errors
         value: '-1'
       register: oor_result
-      failed_when: >
+      failed_when: >-
         connector_name == 'pymsql' and
         (oor_result is succeeded or 'Truncated incorrect' not in oor_result.msg)
 
@@ -213,7 +213,7 @@
         variable: max_connect_errors
         value: TEST
       register: nvv_result
-      failed_when: >
+      failed_when: >-
         nvv_result is succeeded or
         'Incorrect argument type to variable' not in nvv_result.msg
 
@@ -226,7 +226,7 @@
         variable: my_sql_variable
         value: ON
       register: result
-      failed_when: >
+      failed_when: >-
         result is succeeded or
         'Variable not available' not in result.msg
 
@@ -239,7 +239,7 @@
         variable: character_set_system
         value: utf16
       register: result
-      failed_when: >
+      failed_when: >-
         result is succeeded or
         'read only variable' not in result.msg
 
@@ -390,7 +390,7 @@
         login_port: '{{ mariadb_primary_port }}'
         variable: '{{ set_name }}'
       register: result
-      failed_when: >
+      failed_when: >-
         result is succeeded or
         'Access denied for user' not in result.msg
 
@@ -403,7 +403,7 @@
         variable: '{{ set_name }}'
         value: '{{ set_value }}'
       register: result
-      failed_when: >
+      failed_when: >-
         result is succeeded or
         'Access denied for user' not in result.msg
 
@@ -419,6 +419,6 @@
         variable: wait_timeout
         connect_timeout: 5
       register: result
-      failed_when: >
+      failed_when: >-
         result is succeeded or
         '12.0.0.9' not in result.msg
