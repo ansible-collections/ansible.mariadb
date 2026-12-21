@@ -15,10 +15,16 @@
       <<: *mariadb_params
     register: srv
 
-  - name: When run with unsupported server versions, must fail
-    mariadb_role:
+  # Mock the server version so both supported and unsupported server versions
+  # are tested even though CI only runs MariaDB 10.11 and 11.4.
+  - name: When run with a server version that does not support roles, must fail
+    mariadb_role_mock_server_version:
       <<: *mariadb_params
       name: test
+    environment:
+      MARIADB_ROLE_MOCK_SERVER_VERSION: '5.5.68'
+      # Let the test-only wrapper module import the collection's mariadb_role module.
+      PYTHONPATH: "{{ role_path.split('ansible_collections/')[0] }}"
     register: result
     failed_when: >-
       srv['version']['major'] < 8 and
@@ -26,7 +32,24 @@
 
   - name: Skip unsupported versions
     meta: end_play
-    when: srv['version']['major'] < 8
+    when: >
+      (srv['version']['major'] ~ '.' ~ srv['version']['minor'] ~ '.' ~ srv['version']['release'])
+      is version('10.0.5', '<')
+
+  - name: When run with a server version that supports roles, must succeed
+    mariadb_role_mock_server_version:
+      <<: *mariadb_params
+      name: test
+    environment:
+      MARIADB_ROLE_MOCK_SERVER_VERSION: '10.11.8'
+      # Let the test-only wrapper module import the collection's mariadb_role module.
+      PYTHONPATH: "{{ role_path.split('ansible_collections/')[0] }}"
+    register: result
+
+  - name: Assert that creating a role with a supported server version is changed
+    assert:
+      that:
+        - result is changed
 
   #########
   # Prepare

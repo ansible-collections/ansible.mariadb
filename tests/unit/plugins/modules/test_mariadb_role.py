@@ -9,6 +9,7 @@ import pytest
 
 from ansible_collections.ansible.mariadb.plugins.modules.mariadb_role import (
     Role,
+    check_server_supports_roles,
     check_users_in_db,
     filter_existing_users,
     get_users,
@@ -17,6 +18,7 @@ from ansible_collections.ansible.mariadb.plugins.modules.mariadb_role import (
     role_exists,
     role_grant,
     role_revoke,
+    server_supports_roles,
 )
 
 # TODO: Add broader Role coverage
@@ -117,6 +119,46 @@ def test_get_users():
 
     assert get_users(cursor) == {('user0', 'localhost')}
     cursor.execute.assert_called_once_with('SELECT User, Host FROM mysql.user')
+
+
+@pytest.mark.parametrize(
+    'version,expected',
+    [
+        ('5.5.68-MariaDB', False),
+        ('10.0.4-MariaDB', False),
+        ('10.0.5-MariaDB', True),
+        ('10.11.8-MariaDB', True),
+        ('11.4.8-MariaDB', True),
+    ]
+)
+def test_server_supports_roles(version, expected):
+    cursor = Mock()
+    cursor.fetchone.return_value = {'version': version}
+
+    assert server_supports_roles(cursor) is expected
+    cursor.execute.assert_called_once_with('SELECT VERSION() AS version')
+
+
+def test_check_server_supports_roles_rejects_unsupported_version():
+    test_module = Module()
+    cursor = Mock()
+    cursor.fetchone.return_value = {'version': '5.5.68-MariaDB'}
+
+    check_server_supports_roles(test_module, cursor)
+
+    assert test_module.msg == (
+        'Roles are not supported by the server. Minimal version is MariaDB 10.0.5.'
+    )
+
+
+def test_check_server_supports_roles_accepts_supported_version():
+    test_module = Module()
+    cursor = Mock()
+    cursor.fetchone.return_value = {'version': '10.11.8-MariaDB'}
+
+    check_server_supports_roles(test_module, cursor)
+
+    assert test_module.msg is None
 
 
 def test_check_users_in_db():
