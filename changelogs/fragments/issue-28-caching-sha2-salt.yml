@@ -1,0 +1,4 @@
+bugfixes:
+  - mariadb_user - fix SQL syntax error (1064) when creating or updating a user with ``plugin=caching_sha2_password`` or ``plugin=sha256_password`` and ``salt``. The generated hash is now passed as a quoted string instead of a MySQL-style hex literal, which MariaDB does not accept (https://github.com/ansible-collections/ansible.mariadb/issues/28).
+minor_changes:
+  - mariadb_user - warn when ``salt`` is used with ``plugin=caching_sha2_password`` on a MariaDB server that does not provide that plugin (it is available in 11.4.9+, 11.8.4+ and 12.1.0+).

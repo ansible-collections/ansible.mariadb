@@ -35,11 +35,8 @@ from ansible_collections.ansible.mariadb.plugins.module_utils.user import (
             'caching_sha2_password', None, 'password', '1234567890abcdefghij',
             (
                 '$A$005$1234567890abcdefghijZhkXqsPwdUcxIevlDledVLOK0Oqn.RxGRi3b./OHKW/',
-                (
-                    ' AS 0x24412430303524313233343536373839306162636465666768696A5A686B5871735077645563784965766C'
-                    '446C6564564C4F4B304F716E2E527847526933622E2F4F484B572F'
-                ),
-                (),
+                ' AS %s',
+                ('$A$005$1234567890abcdefghijZhkXqsPwdUcxIevlDledVLOK0Oqn.RxGRi3b./OHKW/',),
             ),
         ),
         ('mysql_native_password', None, None, None, (None, '', ())),
